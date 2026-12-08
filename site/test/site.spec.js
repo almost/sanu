@@ -539,7 +539,7 @@ test('Compare shows an error when Šanû cannot load, and keeps the inputs', asy
 test('the licence and notices links work', async ({ page }) => {
   await page.goto('./');
   await page.locator('footer a', { hasText: 'MIT licence' }).click();
-  await expect(page).toHaveURL(/\/sanu\/LICENSE$/);
+  await expect(page).toHaveURL(/\/sanu\/LICENSE\.txt$/);
   await expect(page.locator('body')).toContainText('MIT License');
 
   await page.goto('./');

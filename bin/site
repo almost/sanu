@@ -3,7 +3,7 @@
 
   site OUT                    copy site/, build the WebAssembly modules into OUT/wasm,
                               write the git diff patches and Šanû's layouts into
-                              OUT/examples, and copy LICENSE and THIRD-PARTY-NOTICES.txt
+                              OUT/examples, and copy LICENSE (also as LICENSE.txt) and THIRD-PARTY-NOTICES.txt
   site --wasm-from DIR OUT    copy the modules that bin/wasm built before, such as
                               target/wasm-pkg, in place of building it again
 
@@ -63,6 +63,9 @@ def build(out, wasm_from):
     run([sys.executable, HOME / "bin" / "examples", out / "examples"])
     for name in ["LICENSE", "THIRD-PARTY-NOTICES.txt"]:
         shutil.copy(HOME / name, out / name)
+    # GitHub Pages sends a file with no extension as a download, so the links
+    # point to a copy that it sends as text.
+    shutil.copy(HOME / "LICENSE", out / "LICENSE.txt")
     print(f"Built the site in {out}")
 
 
