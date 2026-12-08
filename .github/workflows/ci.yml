@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      # rust-toolchain.toml names the version, and rustup installs it on first use.
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - uses: ./.github/actions/wasm-tools
+
+      - name: Build
+        run: cargo build --locked
+
+      - name: Test
+        run: cargo test --locked
+
+      # The default build has the ten core languages. The others are Cargo
+      # features, so build, test and check them too.
+      - name: Test with every language
+        run: cargo test --locked --all-features
+
+      - name: Clippy
+        run: cargo clippy --locked --workspace --exclude difftastic-matching --all-targets -- -D warnings
+
+      - name: Clippy with every language
+        run: cargo clippy --locked --workspace --exclude difftastic-matching --all-targets --all-features -- -D warnings
+
+      # Fetches each vendored project from its upstream at the commit the manifest names.
+      - name: Vendor check
+        run: bin/vendor check
+
+      # bin/licences installs cargo-deny and cargo-about into .work/tools. Cache them.
+      - name: Cache licence tools
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .work/tools
+          key: licence-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bin/licences') }}
+
+      - name: Licence check
+        run: bin/licences check
+
+      - name: Python tests
+        run: python3 -m unittest tests/test_licences.py tests/test_vendor.py
+
+      # bin/parity is not run here. It clones and builds upstream difftastic at several
+      # commits, which takes many minutes and needs more than crates.io.
+
+      - name: Build the release binary
+        run: cargo build --release --locked -p sanu-cli
+
+      - name: Build WebAssembly
+        run: bin/wasm
+
+      - name: WebAssembly parity
+        run: bin/wasm-parity
+
+      - name: Check the examples
+        run: bin/examples --check

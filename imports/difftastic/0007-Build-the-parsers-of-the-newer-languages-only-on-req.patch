@@ -1,0 +1,211 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sanu <sanu@localhost>
+Date: Tue, 8 Dec 2026 11:37:28 +0000
+Subject: [PATCH] Build the parsers of the newer languages only on request
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Šanû ships with ten languages and lets a build add the others with Cargo
+features. Each feature here turns on one grammar crate and its parser, so a
+default build compiles none of the nine.
+
+diff --git a/Cargo.toml b/Cargo.toml
+index 53b8fb070b7ce87d841b4bfcdcf99dab6599161a..09af0f76e3345e27d99f81941c9d0e3b3ac7bfc5 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -30,20 +30,33 @@ streaming-iterator = "=0.1.9"
+ strsim = "=0.11.1"
+ strum = { version = "=0.28.0", features = ["derive"] }
+ tree-sitter = "=0.26.10"
+-tree-sitter-c = "=0.24.1"
+-tree-sitter-c-sharp = "=0.24.0"
+-tree-sitter-cpp = "=0.23.4"
++tree-sitter-c = { version = "=0.24.1", optional = true }
++tree-sitter-c-sharp = { version = "=0.24.0", optional = true }
++tree-sitter-cpp = { version = "=0.23.4", optional = true }
+ tree-sitter-css = "=0.25.0"
+-tree-sitter-go = "=0.25.0"
+-tree-sitter-java-orchard = "=0.5.9"
++tree-sitter-go = { version = "=0.25.0", optional = true }
++tree-sitter-java-orchard = { version = "=0.5.9", optional = true }
+ tree-sitter-javascript = "=0.25.0"
+ tree-sitter-json = "=0.24.8"
+-tree-sitter-kotlin-sg = "=0.4.1"
+-tree-sitter-php = "=0.24.2"
++tree-sitter-kotlin-sg = { version = "=0.4.1", optional = true }
++tree-sitter-php = { version = "=0.24.2", optional = true }
+ tree-sitter-python = "=0.25.0"
+-tree-sitter-ruby = "=0.23.1"
++tree-sitter-ruby = { version = "=0.23.1", optional = true }
+ tree-sitter-rust-orchard = "=0.16.6"
+-tree-sitter-swift = "=0.7.1"
++tree-sitter-swift = { version = "=0.7.1", optional = true }
+ tree-sitter-toml-ng = "=0.7.0"
+ tree-sitter-typescript = "=0.23.2"
+ typed-arena = "=2.0.2"
++
++# The grammars of the languages Šanû builds only on request. Each feature turns
++# on one parser. C++ reads C's highlight query as well.
++[features]
++lang-c = ["dep:tree-sitter-c"]
++lang-cpp = ["dep:tree-sitter-cpp", "dep:tree-sitter-c"]
++lang-csharp = ["dep:tree-sitter-c-sharp"]
++lang-go = ["dep:tree-sitter-go"]
++lang-java = ["dep:tree-sitter-java-orchard"]
++lang-kotlin = ["dep:tree-sitter-kotlin-sg"]
++lang-php = ["dep:tree-sitter-php"]
++lang-ruby = ["dep:tree-sitter-ruby"]
++lang-swift = ["dep:tree-sitter-swift"]
+diff --git a/src/lib.rs b/src/lib.rs
+index cc0620300b5127e62a0859279a81cf20f43507ce..c1a4f14e4810d2a7bd3de0b6f1b514e63f2cc5a8 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -133,14 +133,23 @@ pub enum Language {
+     Toml,
+     Rust,
+     Css,
++    #[cfg(feature = "lang-go")]
+     Go,
++    #[cfg(feature = "lang-php")]
+     Php,
++    #[cfg(feature = "lang-ruby")]
+     Ruby,
++    #[cfg(feature = "lang-c")]
+     C,
++    #[cfg(feature = "lang-cpp")]
+     Cpp,
++    #[cfg(feature = "lang-java")]
+     Java,
++    #[cfg(feature = "lang-csharp")]
+     CSharp,
++    #[cfg(feature = "lang-swift")]
+     Swift,
++    #[cfg(feature = "lang-kotlin")]
+     Kotlin,
+ }
+ 
+@@ -318,14 +327,23 @@ pub fn match_whole_tokens(
+         Language::Toml => guess_language::Language::Toml,
+         Language::Rust => guess_language::Language::Rust,
+         Language::Css => guess_language::Language::Css,
++        #[cfg(feature = "lang-go")]
+         Language::Go => guess_language::Language::Go,
++        #[cfg(feature = "lang-php")]
+         Language::Php => guess_language::Language::Php,
++        #[cfg(feature = "lang-ruby")]
+         Language::Ruby => guess_language::Language::Ruby,
++        #[cfg(feature = "lang-c")]
+         Language::C => guess_language::Language::C,
++        #[cfg(feature = "lang-cpp")]
+         Language::Cpp => guess_language::Language::CPlusPlus,
++        #[cfg(feature = "lang-java")]
+         Language::Java => guess_language::Language::Java,
++        #[cfg(feature = "lang-csharp")]
+         Language::CSharp => guess_language::Language::CSharp,
++        #[cfg(feature = "lang-swift")]
+         Language::Swift => guess_language::Language::Swift,
++        #[cfg(feature = "lang-kotlin")]
+         Language::Kotlin => guess_language::Language::Kotlin,
+     };
+     let arena = Arena::new();
+@@ -580,14 +598,23 @@ fn supported(language: guess_language::Language) -> Option<Language> {
+         guess_language::Language::Toml => Some(Language::Toml),
+         guess_language::Language::Rust => Some(Language::Rust),
+         guess_language::Language::Css => Some(Language::Css),
++        #[cfg(feature = "lang-go")]
+         guess_language::Language::Go => Some(Language::Go),
++        #[cfg(feature = "lang-php")]
+         guess_language::Language::Php => Some(Language::Php),
++        #[cfg(feature = "lang-ruby")]
+         guess_language::Language::Ruby => Some(Language::Ruby),
++        #[cfg(feature = "lang-c")]
+         guess_language::Language::C => Some(Language::C),
++        #[cfg(feature = "lang-cpp")]
+         guess_language::Language::CPlusPlus => Some(Language::Cpp),
++        #[cfg(feature = "lang-java")]
+         guess_language::Language::Java => Some(Language::Java),
++        #[cfg(feature = "lang-csharp")]
+         guess_language::Language::CSharp => Some(Language::CSharp),
++        #[cfg(feature = "lang-swift")]
+         guess_language::Language::Swift => Some(Language::Swift),
++        #[cfg(feature = "lang-kotlin")]
+         guess_language::Language::Kotlin => Some(Language::Kotlin),
+         _ => None,
+     }
+diff --git a/src/parse/tree_sitter_parser.rs b/src/parse/tree_sitter_parser.rs
+index c1fffbba455577208cc1ec262e7ed3afff2b728f..d80cc6ca4440fe4f478c94a51c24d881890f1185 100644
+--- a/src/parse/tree_sitter_parser.rs
++++ b/src/parse/tree_sitter_parser.rs
+@@ -199,6 +199,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(feature = "lang-c")]
+         C => {
+             let language_fn = tree_sitter_c::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -211,6 +212,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(feature = "lang-cpp")]
+         CPlusPlus => {
+             let language_fn = tree_sitter_cpp::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -282,6 +284,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(feature = "lang-csharp")]
+         CSharp => {
+             let language_fn = tree_sitter_c_sharp::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -511,6 +514,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(feature = "lang-go")]
+         Go => {
+             let language_fn = tree_sitter_go::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -632,6 +636,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(feature = "lang-java")]
+         Java => {
+             let language_fn = tree_sitter_java_orchard::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -739,6 +744,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(feature = "lang-kotlin")]
+         Kotlin => {
+             let language_fn = tree_sitter_kotlin_sg::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -950,6 +956,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(feature = "lang-php")]
+         Php => {
+             let language_fn = tree_sitter_php::LANGUAGE_PHP;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -1051,6 +1058,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(feature = "lang-ruby")]
+         Ruby => {
+             let language_fn = tree_sitter_ruby::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -1176,6 +1184,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(feature = "lang-swift")]
+         Swift => {
+             let language_fn = tree_sitter_swift::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);

@@ -1,0 +1,293 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sanu <sanu@localhost>
+Date: Fri, 4 Dec 2026 11:46:06 +0000
+Subject: [PATCH] Limit the steps for the whole file and the depth of the tree
+
+graph_limit counts the steps for each changed section, so a file with many
+sections can take many times as long as the limit suggests. total_limit counts
+them all together. It also counts two things that upstream does not: the
+comparison of long strings, whose time grows with the length of one times the
+length of the other, and that of long lists, whose time can grow with the square
+of their length.
+
+Upstream's functions call themselves for each level of the tree, so a deep tree
+overflows the stack and ends the process. depth_limit stops before that.
+
+Both are off by default, so that the answers stay the same as upstream's.
+
+diff --git a/src/diff/shortest_path.rs b/src/diff/shortest_path.rs
+index 3494db18e5b9f920d55a2b95e94988ead28aef7e..d2e997c88bcbc569fc672ba8996015186d01c853 100644
+--- a/src/diff/shortest_path.rs
++++ b/src/diff/shortest_path.rs
+@@ -50,17 +50,44 @@ use radix_heap::RadixHeapMap;
+ use crate::diff::changes::ChangeMap;
+ use crate::diff::graph::{compute_neighbours, populate_change_map, Edge, Vertex};
+ use crate::hash::DftHashMap;
+-use crate::parse::syntax::Syntax;
++use crate::parse::syntax::{AtomKind, Syntax};
++
++/// How many pairs of bytes, one from each string, take as long to compare as one
++/// step in the graph. It is about the same for the nodes of two long lists.
++pub(crate) const PAIRS_PER_STEP: usize = 500;
+ 
+ #[derive(Debug)]
+ pub(crate) struct ExceededGraphLimit {}
+ 
++/// How many steps it takes to see how alike two strings or comments are. The
++/// time grows with the length of one times the length of the other.
++fn comparison_steps(vertex: &Vertex) -> usize {
++    match (vertex.lhs_syntax, vertex.rhs_syntax) {
++        (
++            Some(Syntax::Atom {
++                content: lhs_content,
++                kind: lhs_kind @ AtomKind::Comment | lhs_kind @ AtomKind::String(_),
++                ..
++            }),
++            Some(Syntax::Atom {
++                content: rhs_content,
++                kind: rhs_kind,
++                ..
++            }),
++        ) if lhs_kind == rhs_kind && lhs_content != rhs_content => {
++            lhs_content.len().saturating_mul(rhs_content.len()) / PAIRS_PER_STEP
++        }
++        _ => 0,
++    }
++}
++
+ /// Return the shortest route from `start` to the end vertex.
+ fn shortest_vertex_path<'s, 'v>(
+     start: &'v Vertex<'s, 'v>,
+     vertex_arena: &'v Bump,
+     size_hint: usize,
+     graph_limit: usize,
++    steps_left: &mut usize,
+ ) -> Result<Vec<&'v Vertex<'s, 'v>>, ExceededGraphLimit> {
+     // We want to visit nodes with the shortest distance first, but
+     // RadixHeapMap is a max-heap. Ensure nodes are wrapped with
+@@ -79,6 +106,15 @@ fn shortest_vertex_path<'s, 'v>(
+                     break current;
+                 }
+ 
++                if current.neighbours.get().is_none() {
++                    let steps = 1 + comparison_steps(current);
++                    if steps > *steps_left {
++                        *steps_left = 0;
++                        return Err(ExceededGraphLimit {});
++                    }
++                    *steps_left -= steps;
++                }
++
+                 let neighbours = *current
+                     .neighbours
+                     .get_or_init(|| compute_neighbours(current, vertex_arena, &mut seen));
+@@ -158,9 +194,34 @@ fn shortest_path<'s, 'v>(
+     vertex_arena: &'v Bump,
+     size_hint: usize,
+     graph_limit: usize,
++) -> Result<Vec<(Edge, &'v Vertex<'s, 'v>)>, ExceededGraphLimit> {
++    let mut steps_left = usize::MAX;
++    shortest_path_within(
++        start,
++        vertex_arena,
++        size_hint,
++        graph_limit,
++        &mut steps_left,
++    )
++}
++
++/// As `shortest_path`, but take the steps from `steps_left`. That is 0 after it
++/// runs out.
++fn shortest_path_within<'s, 'v>(
++    start: Vertex<'s, 'v>,
++    vertex_arena: &'v Bump,
++    size_hint: usize,
++    graph_limit: usize,
++    steps_left: &mut usize,
+ ) -> Result<Vec<(Edge, &'v Vertex<'s, 'v>)>, ExceededGraphLimit> {
+     let start: &'v Vertex<'s, 'v> = vertex_arena.alloc(start);
+-    let vertex_path = shortest_vertex_path(start, vertex_arena, size_hint, graph_limit)?;
++    let vertex_path = shortest_vertex_path(
++        start,
++        vertex_arena,
++        size_hint,
++        graph_limit,
++        steps_left,
++    )?;
+     Ok(shortest_path_with_edges(&vertex_path))
+ }
+ 
+@@ -219,6 +280,7 @@ pub(crate) fn mark_syntax<'a>(
+     rhs_syntax: Option<&'a Syntax<'a>>,
+     change_map: &mut ChangeMap<'a>,
+     graph_limit: usize,
++    steps_left: &mut usize,
+ ) -> Result<(), ExceededGraphLimit> {
+     let lhs_node_count = node_count(lhs_syntax) as usize;
+     let rhs_node_count = node_count(rhs_syntax) as usize;
+@@ -242,11 +304,13 @@ pub(crate) fn mark_syntax<'a>(
+     // when there is a large number of nodes. We'll never visit more
+     // than graph_limit nodes.
+     let size_hint = std::cmp::min(lhs_node_count * rhs_node_count, graph_limit);
++    // We see a few vertices in each step.
++    let size_hint = std::cmp::min(size_hint, steps_left.saturating_mul(4));
+ 
+     let start = Vertex::new(lhs_syntax, rhs_syntax);
+     let vertex_arena = Bump::new();
+ 
+-    let route = shortest_path(start, &vertex_arena, size_hint, graph_limit)?;
++    let route = shortest_path_within(start, &vertex_arena, size_hint, graph_limit, steps_left)?;
+ 
+     let print_length = if env::var("DFT_VERBOSE").is_ok() {
+         50
+diff --git a/src/lib.rs b/src/lib.rs
+index 389995b4260a3ecc0c49dd57eb99ceed7aec9906..125062eb94072d170c6ea6018dece18ae14defeb 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -56,7 +56,7 @@ use typed_arena::Arena;
+ 
+ use crate::constants::Side;
+ use crate::diff::changes::ChangeMap;
+-use crate::diff::shortest_path::mark_syntax;
++use crate::diff::shortest_path::{mark_syntax, PAIRS_PER_STEP};
+ use crate::diff::sliders::fix_all_sliders;
+ use crate::diff::unchanged::mark_unchanged;
+ use crate::options::DiffOptions;
+@@ -74,6 +74,11 @@ pub struct Options {
+     /// The most steps to take in the search for the best match. Time and memory
+     /// grow with it. Each part of the file that changed has its own count.
+     pub graph_limit: usize,
++    /// The most steps to take for the whole file. Comparing two long strings,
++    /// comments or lists takes many. Upstream has no such limit.
++    pub total_limit: usize,
++    /// How deep the syntax tree of either text may be. Upstream has no such limit.
++    pub depth_limit: usize,
+     /// Leave comments out of the match and mark them [`Status::Ignored`].
+     /// A line diff takes no notice of this.
+     pub ignore_comments: bool,
+@@ -85,6 +90,8 @@ impl Default for Options {
+             byte_limit: options::DEFAULT_BYTE_LIMIT,
+             parse_error_limit: options::DEFAULT_PARSE_ERROR_LIMIT,
+             graph_limit: options::DEFAULT_GRAPH_LIMIT,
++            total_limit: usize::MAX,
++            depth_limit: usize::MAX,
+             ignore_comments: false,
+         }
+     }
+@@ -152,8 +159,12 @@ pub enum Fallback {
+         count: usize,
+         first: Option<ParseError>,
+     },
+-    /// The search for the best match took too many steps.
++    /// The search for the best match took too many steps in one part of the file.
+     GraphLimit,
++    /// The search took too many steps for the whole file.
++    TotalLimit,
++    /// The syntax tree of one text is too deep.
++    TooDeep,
+ }
+ 
+ /// The first parse error in the new text or, if that has none, in the old one.
+@@ -236,6 +247,7 @@ pub fn compare(path: &Path, old: &str, new: &str, options: &Options) -> Comparis
+     // - An empty new text means a deleted file, which upstream knows by its path.
+     // - We check for equal texts before we load the parser.
+     // - A language whose parser we leave out gets a line diff.
++    // - We have two more limits, for the whole file and for the depth of the tree.
+     // - We have no `check_only`, and do not read DFT_DBG_KEEP_UNCHANGED.
+     if old == new {
+         return Comparison {
+@@ -269,6 +281,13 @@ pub fn compare(path: &Path, old: &str, new: &str, options: &Options) -> Comparis
+         }
+     };
+ 
++    if [&old_tree, &new_tree]
++        .iter()
++        .any(|tree| is_deeper(tree, options.depth_limit))
++    {
++        return line_diff(old, new, Fallback::TooDeep);
++    }
++
+     let arena = Arena::new();
+     let (old_nodes, new_nodes) = match tsp::to_syntax_with_limit(
+         old,
+@@ -298,6 +317,11 @@ pub fn compare(path: &Path, old: &str, new: &str, options: &Options) -> Comparis
+     };
+ 
+     let mut change_map = ChangeMap::default();
++    let list_steps = list_steps(&old_nodes, &new_nodes).max(list_steps(&new_nodes, &old_nodes));
++    if list_steps >= options.total_limit {
++        return line_diff(old, new, Fallback::TotalLimit);
++    }
++    let mut steps_left = options.total_limit - list_steps;
+     for (old_section, new_section) in mark_unchanged(&old_nodes, &new_nodes, &mut change_map) {
+         syntax::init_next_prev(&old_section);
+         syntax::init_next_prev(&new_section);
+@@ -307,9 +331,14 @@ pub fn compare(path: &Path, old: &str, new: &str, options: &Options) -> Comparis
+             new_section.first().copied(),
+             &mut change_map,
+             diff_options.graph_limit,
++            &mut steps_left,
+         );
+         if marked.is_err() {
+-            return line_diff(old, new, Fallback::GraphLimit);
++            let reason = match steps_left {
++                0 => Fallback::TotalLimit,
++                _ => Fallback::GraphLimit,
++            };
++            return line_diff(old, new, reason);
+         }
+     }
+ 
+@@ -335,6 +364,52 @@ pub fn compare(path: &Path, old: &str, new: &str, options: &Options) -> Comparis
+     }
+ }
+ 
++/// How many steps it can take to find what two long lists share, which
++/// `mark_unchanged` does before the search. The time grows with the square of
++/// their length, as each part they share takes another look at all that follows.
++fn list_steps(nodes: &[&Syntax], other_nodes: &[&Syntax]) -> usize {
++    const LONG: usize = 1000;
++    fn long_lists(nodes: &[&Syntax], found: &mut Vec<(usize, syntax::ContentId)>) {
++        for node in nodes {
++            if let Syntax::List { children, .. } = node {
++                if children.len() >= LONG {
++                    found.push((children.len(), node.content_id()));
++                }
++                long_lists(children, found);
++            }
++        }
++    }
++    let (mut lists, mut other_lists) = (vec![], vec![]);
++    long_lists(nodes, &mut lists);
++    long_lists(other_nodes, &mut other_lists);
++    // A list that is the same on both sides takes no time.
++    lists.retain(|list| !other_lists.contains(list));
++    let lengths = lists.iter().map(|(length, _)| *length).chain([nodes.len()]);
++    lengths.map(|length| length * length / PAIRS_PER_STEP).sum()
++}
++
++/// This does not call itself, so no tree is too deep for it.
++fn is_deeper(tree: &tree_sitter::Tree, limit: usize) -> bool {
++    if limit == usize::MAX {
++        return false;
++    }
++    let mut cursor = tree.walk();
++    let mut depth = 1;
++    while depth <= limit {
++        if cursor.goto_first_child() {
++            depth += 1;
++            continue;
++        }
++        while !cursor.goto_next_sibling() {
++            if !cursor.goto_parent() {
++                return false;
++            }
++            depth -= 1;
++        }
++    }
++    true
++}
++
+ /// The languages whose parsers we keep in `tree_sitter_parser.rs`.
+ fn supported(language: guess_language::Language) -> Option<Language> {
+     match language {

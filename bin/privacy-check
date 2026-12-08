@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Scan a tree for text that should not go into a public repository.
+
+Usage: bin/privacy-check [--public | --all] [DIR]
+
+Reports file:line and the rule for each match. Exits 1 on any match that
+privacy-allow.txt (at the root of DIR) does not cover. Each allowlist line is
+`path-glob<TAB>regex`; `#` starts a comment line. A match is allowed when its
+path matches the glob and its text matches the regex.
+
+--public (the default) scans only what goes out: the paths listed in DIR/public-paths,
+or, without that file, everything but trial/. --all scans everything.
+File names are checked as well as contents.
+"""
+import fnmatch
+import os
+import re
+import sys
+
+SKIP_DIRS = {".git", "target", "node_modules", ".work", "__pycache__"}
+
+RULES = [
+    ("buzzshot", r"(?i)buzz\s?shot"),
+    ("private-link", r"(?i)[\w.-]*\.uruk\.sh|github\.com/almost(?!/sanu\b)|\.ts\.net|tailscale"),
+    ("uruk-service", r"(?i)\b(uruk|shamhat|mdreview|taskboard|dormouse)\b|uruk-var"),
+    ("uruk-service", r"\b(Diffs|Issues)\b(?=[ -]?(service|viewer|server|app|URL|link)|\)? (comment|tour))"),
+    ("issue-ref", r"\bISS-\d+"),
+    ("pr-ref", r"(?i)github\.com/[\w.-]+/[\w.-]+/(pull|issues|commit)/|\bPR\s?#?\d+|(?<![\w&])#\d{2,5}\b"),
+    ("local-path", r"/Users/[\w.-]+|/home/[\w.-]+|/private/(tmp|var)|~/uruk|/var/folders/"),
+    ("email", r"(?i)\b[\w.+-]+@(?!users\.noreply\.github\.com)[\w-]+\.(com|org|net|io|sh|dev|co\.uk)\b"),
+    ("credential", r"(?i)(api[_-]?key|secret|token|passwd|password)\s*[:=]\s*['\"]?[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY"),
+    ("commit-sha", r"(?<![0-9A-Za-z_/.-])(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{40}(?![0-9A-Za-z])|(?i:\b(commit|sha|rev)\b[ :=`'\"]+)[0-9a-f]{7,40}\b"),
+]
+RULES = [(n, re.compile(r)) for n, r in RULES]
+
+
+def load_public(root):
+    """The paths in root/public-paths, or None when there is no such file."""
+    path = os.path.join(root, "public-paths")
+    if not os.path.exists(path):
+        return None
+    lines = (line.strip() for line in open(path, encoding="utf-8"))
+    return [os.path.normpath(line.rstrip("/")) for line in lines if line and not line.startswith("#")]
+
+
+def load_allow(root):
+    allow = []
+    path = os.path.join(root, "privacy-allow.txt")
+    if not os.path.exists(path):
+        return allow
+    for line in open(path, encoding="utf-8"):
+        line = line.rstrip("\n")
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        glob, _, rx = line.partition("\t")
+        allow.append((glob, re.compile(rx)))
+    return allow
+
+
+def allowed(allow, rel, text):
+    return any(fnmatch.fnmatch(rel, g) and rx.search(text) for g, rx in allow)
+
+
+def main(argv):
+    public = True
+    root = "."
+    for a in argv:
+        if a == "--public":
+            public = True
+        elif a == "--all":
+            public = False
+        else:
+            root = a
+    allow = load_allow(root)
+    listed = load_public(root) if public else None
+    hits = 0
+    for dirpath, dirs, files in os.walk(root):
+        rel_dir = os.path.relpath(dirpath, root)
+        dirs[:] = sorted(
+            d for d in dirs
+            if d not in SKIP_DIRS
+            and not (public and os.path.normpath(os.path.join(rel_dir, d)) == "trial")
+        )
+        for f in sorted(files):
+            rel = os.path.normpath(os.path.join(rel_dir, f))
+            if listed is not None and not any(rel == p or rel.startswith(p + "/") for p in listed):
+                continue
+            if os.path.islink(os.path.join(dirpath, f)) and not os.path.exists(os.path.join(dirpath, f)):
+                continue
+            targets = [(0, rel)]
+            try:
+                data = open(os.path.join(dirpath, f), "rb").read()
+            except OSError:
+                data = b""
+            if b"\0" not in data[:8192]:
+                for i, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+                    targets.append((i, line))
+            else:
+                # A binary (a built module, an image) can hold source paths. Scan its strings.
+                for run in re.findall(rb"[\x20-\x7e]{6,}", data):
+                    targets.append((-1, run.decode("ascii")))
+            for i, text in targets:
+                for name, rx in RULES:
+                    if rx.search(text):
+                        if allowed(allow, rel, text):
+                            continue
+                        hits += 1
+                        shown = text.strip()[:140]
+                        where = "file name" if i == 0 else "binary string" if i < 0 else shown
+                        print(f"{rel}:{i}: [{name}] {where}" if i > 0 else f"{rel}: [{name}] {where}: {shown if i < 0 else rel}")
+    if hits:
+        print(f"{hits} privacy match(es)", file=sys.stderr)
+        return 1
+    print("privacy-check: clean")
+    return 0
+
+
+sys.exit(main(sys.argv[1:]))

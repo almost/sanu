@@ -1,0 +1,8 @@
+a {
+  color: red;
+  margin: 0;
+}
+
+.b > .c {
+  top: 1px;
+}

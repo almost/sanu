@@ -1,0 +1,14 @@
+// leading
+using A; // trailing
+// leading with space
+using // another trailing
+B;
+using unsafe NvapiQueryInterface = delegate* unmanaged[Cdecl]<uint, nint>;
+
+namespace Namespace
+{
+    using One.Two.Three;
+    using Third;
+
+    public class ClassName { }
+}

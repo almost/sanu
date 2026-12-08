@@ -1,0 +1,17 @@
+#!/bin/sh
+# Check that the WebAssembly build gives the same JSON as the command.
+#
+#   wasm-parity [PKG] [--pair OLD NEW]...
+#
+# It runs crates/wasm/test/parity.mjs on every sample, every site example and a few
+# edge cases, at widths 24 and 120, with Rust at 40 and 100 too, plus C# checks at
+# 40 and 80, and on each pair of files given with --pair. Only the languages the
+# WebAssembly build has take part, and the command must have the same ones: build
+# both with default features, as the demo does. It exits non-zero if any
+# differ. Rust must match exactly too, laid out on both sides by Šanû's own
+# formatter. It needs Node 20 or newer, target/release/sanu
+# (cargo build --release --locked -p sanu-cli) and target/wasm-pkg (bin/wasm).
+# SANU names another command.
+set -eu
+home=$(cd "$(dirname "$0")/.." && pwd)
+exec node "$home/crates/wasm/test/parity.mjs" "$@"

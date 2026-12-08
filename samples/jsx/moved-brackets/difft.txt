@@ -1,0 +1,6 @@
+language: JavaScript JSX
+status: changed
+old 0:77-79 normal "40"
+new 0:40-41 delimiter "("
+new 4:11-13 normal "60"
+new 7:0-1 delimiter ")"

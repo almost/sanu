@@ -1,0 +1,39 @@
+# path-glob<TAB>regex. A match is allowed when both fit. Keep this short.
+#
+# The checker's own patterns name the things it looks for.
+bin/privacy-check	.
+# Upstream actions pinned by commit SHA, as GitHub advises. These are public repositories.
+.github/*/*.yml	uses: [\w./-]+@[0-9a-f]{40}
+.github/actions/*/action.yml	uses: [\w./-]+@[0-9a-f]{40}
+# Provenance of imported code: the difftastic commit and the blob ids in its patches.
+imports/manifest.toml	^commit = "[0-9a-f]{40}"
+imports/difftastic/*.patch	^index [0-9a-f]+\.\.[0-9a-f]+
+THIRD-PARTY-NOTICES.txt	(difftastic|rustfmt-tests|csharpier-tests) \(.*commit [0-9a-f]{40}\)
+# Provenance of the demo site's examples: public commits in other projects.
+site/examples/examples.json	^ *"commit": "[0-9a-f]{40}",$
+site/examples/*/SOURCE.md	^- \*\*Commit\*\*: [0-9a-f]{40} \(https://github\.com/[\w.-]+/[\w.-]+/commit/[0-9a-f]{40}\)$
+site/examples/*/SOURCE.md	^- \*\*Commit message\*\*: .* \(#\d+\)$
+THIRD-PARTY-NOTICES.txt	^From: https://github\.com/[\w.-]+/[\w.-]+, commit [0-9a-f]{40}$
+# Copyright lines of upstream authors, kept as their licences require.
+licences/*	[\w.+-]+@[\w.-]+
+THIRD-PARTY-NOTICES.txt	[\w.+-]+@[\w.-]+
+# Links to issues and pull requests in upstream projects, in comments of vendored code.
+vendor/**	github\.com/[\w.-]+/[\w.-]+/(issues|pull)/\d+
+# rustfmt's test fixtures cite its issues and pull requests by number.
+vendor/rustfmt-tests/*	(?i)\bPR\s?#?\d+|#\d{2,6}\b|github\.com/rust-lang/r[\w-]+/(issues|pull|commit)/
+# Fake data in tests.
+crates/cli/tests/git.rs	someone@example\.com
+tests/test_licences.py	0123456789012345678901234567890123456789
+tests/test_vendor.py	test@example\.com
+# The export test checks that a local path in a source file is caught.
+tests/test_export.py	/Use[r]s/someone/project
+# The public dotnet/runtime commits that the C# formatter's real-file test reads.
+crates/format/tests/csharp/real.toml	^commit = "[0-9a-f]{40}"$
+# The public ripgrep and difftastic commits that the Rust formatter's real-file test reads.
+crates/format/tests/rust/real.toml	^commit = "[0-9a-f]{40}"$
+# The CSharpier commit its fixtures come from, and issue numbers in their comments.
+crates/format/tests/csharp/README.md	commit [0-9a-f]{8}, from https://github.com/belav/csharpier
+vendor/csharpier-tests/*	(?<![\w&])#\d{2,5}\b
+# The public identity bin/export commits with.
+bin/export	tom@almostobsolete\.net
+tests/test_export.py	tom@almostobsolete\.net

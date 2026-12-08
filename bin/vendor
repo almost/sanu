@@ -1,0 +1,640 @@
+#!/usr/bin/env python3
+"""Copy upstream projects into vendor/ at exact commits, with our patches applied.
+
+  vendor rebuild [NAME]          make vendor/NAME from its commit and patches
+  vendor check [NAME]            fail if the committed copy differs from that, or
+                                 holds a licence file the manifest does not list
+  vendor update NAME COMMIT      move to a commit (a tag, branch or hash)
+  vendor edit NAME               open a work repository, with one commit for each patch
+  vendor continue NAME           save the work repository after an edit or a failed update
+  vendor abort NAME              throw the work repository away
+
+imports/manifest.toml lists the projects and describes its own format. Our
+patches are in imports/NAME/. Nobody edits vendor/ by hand.
+"""
+
+import sys
+
+if sys.version_info < (3, 11):
+    sys.exit("vendor: needs Python 3.11 or newer, and this is %d.%d" % sys.version_info[:2])
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import stat
+import tempfile
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(HOME / "lib"))
+
+from manifest import LABEL, Manifest
+from upstream import Failure, Repo, fetch, new_repo, resolve, taken, write_files
+
+PATCH_NAME = re.compile(r"\d{4}-.+\.patch")
+LICENCE_NAME = re.compile(
+    r"(^|[^a-z])(un)?(licen[cs](es?|ing)|copying|copyrights?|(third.?party.?)?notices?|authors?|contributors|patents?|ofl)"
+    r"([^a-z]|$)", re.IGNORECASE)
+SOURCE_CODE = re.compile(
+    r"\.(rs|py|rb|go|java|kt|swift|[cm]?[jt]sx?|c|cc|cpp|h|hh|hpp|css|scss|sh|toml|json|ya?ml|lock|snap|svg|png)$",
+    re.IGNORECASE)
+CONFLICT = re.compile(rb"^(<{7}|>{7}|\|{7})( |$)", re.MULTILINE)
+TRAILER = re.compile(r"[A-Za-z-]+-(by|id|session): ", re.IGNORECASE)
+UNFINISHED = {
+    "rebase-apply": "git am or git rebase", "rebase-merge": "git rebase", "MERGE_HEAD": "git merge",
+    "CHERRY_PICK_HEAD": "git cherry-pick", "REVERT_HEAD": "git revert",
+}
+LICENCE_LINES_SHOWN = 80
+WATCH_LINES_SHOWN = 60
+
+
+class PatchFailed(Failure):
+    """A patch does not apply. The work repository has `git am` in progress."""
+
+    def __init__(self, patch, errors):
+        self.patch = patch
+        self.errors = errors
+        found = re.findall(r"^error: (?:patch failed: )?(.+?):(?:\d+$| )", errors, re.MULTILINE)
+        self.files = sorted(set(found) - {"patch failed"})
+        super().__init__(f"{patch} does not apply to {', '.join(self.files) or 'the upstream files'}")
+
+
+class Vendor:
+    def __init__(self, root):
+        self.root = root.resolve()
+        self.work_dir = self.root / ".work"
+        self.manifest = Manifest(self.root)
+
+    # Where things are
+
+    def tree_dir(self, name):
+        return self.root / "vendor" / name
+
+    def patch_dir(self, name):
+        return self.root / "imports" / name
+
+    def edit_dir(self, name):
+        return self.work_dir / "edit" / name
+
+    def patches(self, name):
+        found = sorted(self.patch_dir(name).glob("*.patch"))
+        for patch in found:
+            if not PATCH_NAME.fullmatch(patch.name):
+                raise Failure(f"{patch} needs a name such as 0001-what-it-does.patch")
+            if not patch.read_bytes().startswith(b"From "):
+                raise Failure(f"{patch} is not in the form git format-patch writes")
+        return found
+
+    def command(self, *args):
+        root = [] if self.root == HOME else ["--root", str(self.root)]
+        return shlex.join([str(Path(__file__).resolve()), *root, *args])
+
+    def scratch(self):
+        self.work_dir.mkdir(exist_ok=True)
+        return tempfile.TemporaryDirectory(dir=self.work_dir, prefix="tmp-")
+
+    # Building a project from its commit and patches
+
+    def start(self, entry, path):
+        """Make a repository whose one commit holds the upstream files we take."""
+        source = fetch(self.root, entry, entry["commit"])
+        repo = new_repo(path)
+        (repo.git_dir / "objects" / "info" / "alternates").write_text(f"{source.git_dir / 'objects'}\n")
+        # `git am --continue` and `git commit`, which the user runs here, must
+        # not change bytes, or add the user's name or signature, because of the
+        # user's own settings.
+        for key, value in {
+            "core.autocrlf": "false", "core.hooksPath": os.devnull, "core.attributesFile": os.devnull,
+            "core.excludesFile": os.devnull, "commit.gpgSign": "false", "apply.whitespace": "nowarn",
+            "i18n.commitEncoding": "UTF-8", "user.name": "sanu", "user.email": "sanu@localhost",
+            # Git's hints say to skip the patch or abort. We give our own steps.
+            "advice.mergeConflict": "false", "advice.amWorkDir": "false",
+        }.items():
+            repo.run("config", key, value)
+        self.set_base(repo, source, entry)
+        return repo
+
+    def set_base(self, repo, source, entry):
+        upstream = source.tree(entry["commit"])
+        files = {path: item for path, item in upstream.items() if taken(path, entry["paths"])}
+        for wanted in entry["paths"]:
+            if not any(taken(path, [wanted]) for path in files):
+                raise Failure(f"{entry['name']} has no {wanted} at {entry['commit']}. Change `paths` in the manifest")
+        modules = [path for path, (mode, _) in files.items() if mode == "160000"]
+        if modules:
+            raise Failure(f"{entry['name']}: cannot take submodules ({', '.join(modules)})")
+        repo.run("read-tree", "--empty")
+        repo.run("update-index", "-z", "--index-info",
+                 input=b"".join(f"{mode} {blob}\t".encode() + os.fsencode(path) + b"\0"
+                                for path, (mode, blob) in files.items()))
+        tree = repo.text("write-tree")
+        base = repo.text("-c", "user.name=vendor", "-c", "user.email=vendor@localhost", "commit-tree", tree,
+                         "-m", f"The files we take from {entry['name']} at {entry['commit']}")
+        if repo.has_commit("HEAD"):
+            repo.run("reset", "-q", "--hard", "HEAD")
+        repo.run("reset", "-q", "--hard", base)
+        repo.run("tag", "-f", "upstream", base)
+
+    def apply(self, repo, patches):
+        if not patches:
+            return
+        result = repo.run("am", "-q", "--no-3way", "--keep-cr", "--keep-non-patch", "--no-scissors",
+                          "--whitespace=nowarn", *map(str, patches), ok=None)
+        if result.returncode:
+            errors = result.stderr.decode(errors="replace").strip()
+            failed = repo.git_dir / "rebase-apply" / "next"
+            if not failed.exists():
+                raise Failure(f"git am cannot read the patches in {patches[0].parent}:\n{errors}")
+            raise PatchFailed(patches[int(failed.read_text()) - 1].name, errors)
+        if len(self.commits(repo)) != len(patches):
+            raise Failure(f"Each file in {patches[0].parent} must hold one patch")
+
+    def build(self, entry, path):
+        """Return a repository with the patches applied."""
+        repo = self.start(entry, path)
+        self.apply(repo, self.patches(entry["name"]))
+        return repo
+
+    def commits(self, repo):
+        """Return the subjects of the commits that will be patches, after checking each one."""
+        log = repo.run("log", "-z", "--reverse", "--topo-order", "--format=tformat:%h%n%T%n%P%n%B", "upstream..HEAD").stdout
+        before = repo.text("rev-parse", "upstream^{tree}")
+        subjects = []
+        for item in log.decode(errors="replace").split("\0")[:-1]:
+            commit, tree, parents, message = item.split("\n", 3)
+            subject, _, body = message.strip().partition("\n")
+            if " " in parents:
+                raise Failure(f"Commit {commit} ({subject}) is a merge, which cannot become a patch")
+            if re.match(r"(fixup|squash|amend)! ", subject):
+                raise Failure(f"Commit {commit} ({subject}) is not joined to its patch yet. "
+                              "Run `git rebase -i --autosquash upstream`")
+            if tree == before:
+                raise Failure(f"Commit {commit} ({subject}) changes nothing")
+            if not any(re.search(r"\w", line) and not TRAILER.match(line) for line in body.splitlines()):
+                raise Failure(f"The patch {subject or commit!r} has no explanation. Below the first line of "
+                              "its commit message, say what it changes and why")
+            before = tree
+            subjects.append(subject)
+        return subjects
+
+    def export(self, repo, folder):
+        repo.run("format-patch", "-q", "--no-numbered", "--zero-commit", "--no-signature", "--no-stat",
+                 "--full-index", "--binary", "--no-renames", "-o", str(folder), "upstream..HEAD")
+        return {path.name: path.read_bytes() for path in sorted(folder.glob("*.patch"))}
+
+    # Saving
+
+    def save(self, entry, repo, scratch):
+        """Return the swaps that put the work repository's patches and files in place."""
+        name = entry["name"]
+        self.commits(repo)
+        patches = self.export(repo, scratch / "patches")
+        again = self.start(entry, scratch / "again")
+        try:
+            self.apply(again, sorted((scratch / "patches").glob("*.patch")))
+            same = (again.text("rev-parse", "HEAD^{tree}") == repo.text("rev-parse", "HEAD^{tree}")
+                    and self.export(again, scratch / "patches-again") == patches)
+        except Failure:
+            same = False
+        if not same:
+            raise Failure("The saved patches would not give back the same files and messages. Look for a line in a "
+                          "commit message that starts with `---`, `diff ` or `Index: `, and change it")
+        write_files(repo, repo.tree("HEAD"), scratch / "tree")
+        folder = scratch / "imports"
+        if self.patch_dir(name).exists():
+            shutil.copytree(self.patch_dir(name), folder, symlinks=True, ignore=shutil.ignore_patterns("*.patch"))
+        for patch, content in patches.items():
+            folder.mkdir(exist_ok=True)
+            (folder / patch).write_bytes(content)
+        has_files = folder.exists() and any(folder.iterdir())
+        return [(self.tree_dir(name), scratch / "tree"), (self.patch_dir(name), folder if has_files else None)]
+
+    # Commands
+
+    def rebuild(self, names):
+        for name in names:
+            entry = self.manifest.entry(name)
+            with self.scratch() as scratch:
+                scratch = Path(scratch)
+                try:
+                    repo = self.build(entry, scratch / "repo")
+                except PatchFailed as error:
+                    raise Failure(f"{name}: {error}\n{error.errors}\n"
+                                  f"Nothing has changed. To repair the patch, run:\n  {self.command('edit', name)}")
+                write_files(repo, repo.tree("HEAD"), scratch / "tree")
+                swap([(self.tree_dir(name), scratch / "tree")], scratch)
+            print(f"Rebuilt vendor/{name}.")
+
+    def check(self, names, everything):
+        problems = []
+        for name in names:
+            found = self.check_one(self.manifest.entry(name))
+            problems += found
+            if not found:
+                print(f"vendor/{name} is as the manifest and patches say.")
+        if everything:
+            for folder in (self.root / "vendor", self.root / "imports"):
+                for path in sorted(folder.iterdir()) if folder.exists() else []:
+                    if path.name not in names and (path.is_dir() or folder.name == "vendor"):
+                        problems.append(f"{folder.name}/{path.name}: not in the manifest")
+        if problems:
+            raise Failure("The check found problems:\n  " + "\n  ".join(problems))
+        if not names:
+            print("The manifest has no vendored projects.")
+
+    def check_one(self, entry):
+        name = entry["name"]
+        with self.scratch() as scratch:
+            try:
+                repo = self.build(entry, Path(scratch) / "repo")
+            except Failure as error:
+                return [f"{name}: {error}"]
+            wanted = repo.tree("HEAD")
+            base = repo.tree("upstream")
+        actual = files_on_disk(self.tree_dir(name))
+        problems = []
+        for path in sorted(wanted.keys() | actual.keys()):
+            where = f"vendor/{name}/{path}"
+            if path not in actual:
+                problems.append(f"{where}: missing")
+            elif path not in wanted:
+                problems.append(f"{where}: extra, not from upstream or a patch")
+            elif actual[path] != wanted[path]:
+                what = "mode or type" if actual[path][1] == wanted[path][1] else "contents"
+                problems.append(f"{where}: {what} changed")
+        if problems:
+            problems.append(f"To put vendor/{name} back, run: {self.command('rebuild', name)}")
+        else:
+            problems += self.git_problems([f"vendor/{name}/{path}" for path in wanted]
+                                          + [f"imports/{name}/{p.name}" for p in self.patches(name)])
+        problems += licence_problems(entry, base, wanted)
+        upstream = fetch(self.root, entry, entry["commit"]).tree(entry["commit"])
+        for watched in entry.get("watch", []):
+            if not any(taken(path, [watched]) for path in upstream):
+                problems.append(f"{name}: upstream has no {watched}, which the manifest watches")
+        return problems
+
+    def git_problems(self, paths):
+        """Find files that git would leave out of a commit, or not keep byte for byte."""
+        outer = Repo(work_tree=self.root)
+        if outer.run("rev-parse", "--is-inside-work-tree", ok=None, user_config=True).returncode:
+            return []
+        listing = b"".join(os.fsencode(path) + b"\0" for path in paths)
+        ignored = outer.run("check-ignore", "-z", "--stdin", input=listing, ok=(0, 1), user_config=True).stdout
+        problems = [f"{os.fsdecode(path)}: ignored by git, so a commit would leave it out (use git add --force)"
+                    for path in ignored.split(b"\0")[:-1]]
+        fields = outer.run("check-attr", "-z", "--stdin", "text", "ident", "filter", "working-tree-encoding",
+                           input=listing).stdout.split(b"\0")[:-1]
+        for path, attribute, value in zip(fields[::3], fields[1::3], fields[2::3]):
+            if value != b"unset" and (attribute == b"text" or value != b"unspecified"):
+                problems.append(f"{os.fsdecode(path)}: the git attribute {attribute.decode()} is {value.decode()}, so "
+                                "git may change its bytes (see the .gitattributes beside vendor/, and leave upstream's own "
+                                ".gitattributes out of `paths`)")
+        return problems
+
+    def update(self, name, wanted, label):
+        self.refuse_if_open(name)
+        entry = self.manifest.entry(name)
+        if label and not LABEL.fullmatch(label):
+            raise Failure("--version must be a plain label such as 1.2.0")
+        commit, tag = resolve(self.root, entry, wanted)
+        version = label or tag or (entry.get("version") if commit == entry["commit"] else None)
+        repo = self.open(entry, commit, version)
+        try:
+            self.finish(name)
+        except Failure as error:
+            raise Failure(f"{error}\nThe manifest, the patches and vendor/{name} are unchanged. The update is still open "
+                          f"in {repo.work_tree}\nPut it right there, then run one of:\n"
+                          f"  {self.command('continue', name)}\n  {self.command('abort', name)}")
+
+    def edit(self, name):
+        self.refuse_if_open(name)
+        entry = self.manifest.entry(name)
+        repo = self.open(entry, entry["commit"], entry.get("version"))
+        print(f"The work repository for {name} is ready, with {count(len(self.commits(repo)), 'patch')}:")
+        print(repo.run("log", "--reverse", "--format=  %h %s", "upstream..HEAD").stdout.decode(errors="replace"), end="")
+        print(f"Go there and change the files:\n  cd {shlex.quote(str(repo.work_tree))}")
+        print("To add a patch:\n  git add --all\n  git commit")
+        print("To make the change part of a patch listed above, give its hash:\n  git add --all\n"
+              "  git commit --fixup HASH\n  git rebase -i --autosquash upstream\n"
+              "      Save the list as it is. To change a message, write `reword` before that patch.")
+        print("Each commit message must say what the patch changes and, below the first line, why. Then run:")
+        print(f"  {self.command('continue', name)}")
+        print(f"or, to throw your work away:\n  {self.command('abort', name)}")
+
+    def open(self, entry, commit, version):
+        """Make the work repository at a commit and apply the patches there."""
+        name = entry["name"]
+        path = self.edit_dir(name)
+        target = {**entry, "commit": commit}
+        if version:
+            target["version"] = version
+        else:
+            target.pop("version", None)
+        self.manifest.with_commit(name, commit, version)
+        patches = self.patches(name)
+        state = {"commit": commit, "version": version, "before": self.before(entry), "patches": len(patches)}
+        try:
+            repo = self.start(target, path)
+            if commit != entry["commit"]:
+                # Apply the patches where they used to fit, so that `git apply
+                # --3way` can find the files each of them was made from. It is
+                # no loss if they do not fit there either.
+                try:
+                    self.set_base(repo, fetch(self.root, entry, entry["commit"]), entry)
+                    self.apply(repo, patches)
+                except Failure:
+                    if (repo.git_dir / "rebase-apply").exists():
+                        repo.run("am", "--quit")
+                self.set_base(repo, fetch(self.root, target, commit), target)
+            try:
+                self.apply(repo, patches)
+            except PatchFailed as error:
+                write_state(repo, state)
+                raise Failure(self.how_to_repair(name, commit, repo, error))
+            write_state(repo, state)
+            return repo
+        except BaseException:
+            if not (path / ".git" / "vendor-state.json").exists():
+                shutil.rmtree(path, ignore_errors=True)
+            raise
+
+    def how_to_repair(self, name, commit, repo, error):
+        files = "\n".join(f"  {file}" for file in error.files) or "  (git names none)"
+        return f"""The patch {error.patch} does not apply to {name} at {commit}.
+The manifest, the patches and vendor/{name} are unchanged.
+
+Files that failed:
+{files}
+
+What git said:
+{error.errors}
+
+To repair it:
+  cd {shlex.quote(str(repo.work_tree))}
+  git apply --3way .git/rebase-apply/patch
+      This marks the conflicts in the files. There, "ours" is the new upstream code
+      and "theirs" is our patch, with the old upstream code around it. If it cannot
+      mark them, use `git apply --reject` in its place, and delete the .rej files
+      once you have dealt with them.
+  Edit the files until they are right, then:
+  git add --all
+  git am --continue
+      If the next patch fails too, do the same again. Then:
+  {self.command('continue', name)}
+
+To give up:
+  {self.command('abort', name)}"""
+
+    def before(self, entry):
+        """What the work started from, and so what `continue` may replace."""
+        return {
+            "repo": entry["repo"], "commit": entry["commit"], "paths": entry["paths"],
+            "patches": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in self.patches(entry["name"])},
+        }
+
+    def refuse_if_open(self, name):
+        self.manifest.entry(name)
+        if self.edit_dir(name).exists():
+            raise Failure(f"An edit or update of {name} is already open in {self.edit_dir(name)}\n"
+                          f"Finish it or throw it away first:\n"
+                          f"  {self.command('continue', name)}\n  {self.command('abort', name)}")
+
+    def open_work(self, name):
+        path = self.edit_dir(name)
+        if not path.exists():
+            raise Failure(f"No edit or update of {name} is open")
+        repo = Repo(path / ".git", path)
+        try:
+            return repo, json.loads((repo.git_dir / "vendor-state.json").read_text())
+        except (OSError, ValueError):
+            raise Failure(f"The work repository {path} is not complete. Throw it away and start again:\n"
+                          f"  {self.command('abort', name)}")
+
+    def continue_(self, name, fewer):
+        repo, state = self.open_work(name)
+        if self.before(self.manifest.entry(name)) != state["before"]:
+            raise Failure(f"The repo, commit, paths or patches of {name} have changed since you opened this work. Put "
+                          f"them back, or start again with:\n  {self.command('abort', name)}")
+        self.refuse_if_unfinished(repo)
+        left = len(self.commits(repo))
+        if left < state["patches"] and not fewer:
+            raise Failure(f"{name} had {count(state['patches'], 'patch')} and the work repository has {left}. If you "
+                          f"meant to drop or join some, run:\n  {self.command('continue', name, '--fewer')}")
+        self.finish(name)
+
+    def refuse_if_unfinished(self, repo):
+        where = repo.work_tree
+        for marker, command in UNFINISHED.items():
+            if (repo.git_dir / marker).exists():
+                raise Failure(f"{command} is still in progress in {where}. Finish it first "
+                              "(for a patch that failed: `git add --all`, then `git am --continue`)")
+        # Files that .gitignore hides count too, since the work repository goes away.
+        status = repo.text("status", "--porcelain", "--untracked-files=all", "--ignored")
+        if status:
+            raise Failure(f"{where} has changes you have not committed. Commit or delete them first:\n{status}")
+        if repo.run("merge-base", "--is-ancestor", "upstream", "HEAD", ok=None).returncode:
+            raise Failure(f"The history in {where} no longer starts at the tag `upstream`. Rebase your commits onto it")
+        base, files = repo.tree("upstream"), repo.tree("HEAD")
+        changed = {path: blob for path, (_, blob) in files.items() if base.get(path, ("", ""))[1] != blob}
+        contents = repo.blobs({*changed.values(), *(base[path][1] for path in changed if path in base)})
+        for path, blob in changed.items():
+            old = contents[base[path][1]] if path in base else b""
+            if len(CONFLICT.findall(contents[blob])) > len(CONFLICT.findall(old)):
+                raise Failure(f"{path} in {where} still has conflict markers")
+            if path.endswith(".rej") and path not in base:
+                raise Failure(f"{path} in {where} is left over from `git apply --reject`. Deal with it and delete it")
+
+    def finish(self, name):
+        repo, state = self.open_work(name)
+        old = self.manifest.entry(name)
+        new = {**old, "commit": state["commit"], "version": state["version"]}
+        with self.scratch() as scratch:
+            scratch = Path(scratch)
+            swaps = self.save(new, repo, scratch)
+            report = self.report(old, new, repo)
+            text = self.manifest.with_commit(name, new["commit"], new["version"])
+            if text != self.manifest.text:
+                (scratch / "manifest.toml").write_bytes(text.encode())
+                swaps.append((self.manifest.path, scratch / "manifest.toml"))
+            swap(swaps, scratch)
+        shutil.rmtree(repo.work_tree)
+        print(report)
+
+    def abort(self, name):
+        path = self.edit_dir(name)
+        if not path.exists():
+            raise Failure(f"No edit or update of {name} is open")
+        shutil.rmtree(path)
+        print(f"Threw away the work repository for {name}. The manifest, patches and vendor/{name} are as they were.")
+
+    # What a finished update says
+
+    def report(self, old, new, repo):
+        name = new["name"]
+        lines = [f"Saved {name} at {describe(new)}, with {count(len(self.commits(repo)), 'patch')}."]
+        if new["commit"] != old["commit"]:
+            lines[0] += f" It was at {describe(old)}."
+            source = fetch(self.root, old, old["commit"])
+            fetch(self.root, new, new["commit"])
+            lines += ["", *self.licence_report(old, new, source), "", *self.watch_report(old, new, source)]
+        problems = licence_problems(new, repo.tree("upstream"), repo.tree("HEAD"))
+        if problems:
+            lines += ["", "Put these right in the manifest, or the check will fail:", *(f"  {p}" for p in problems)]
+        # The user may still be in the work repository, which has gone.
+        lines += ["", "Now run:", f"  cd {shlex.quote(str(self.root))}", f"  {self.command('check', name)}",
+                  *(f"  {c}" for c in new.get("after_update", []))]
+        return "\n".join(lines)
+
+    def licence_report(self, old, new, source):
+        before, after = source.tree(old["commit"]), source.tree(new["commit"])
+        listed = {item["path"] for item in new["licence_files"]}
+        changed = [path for path in sorted(before.keys() | after.keys())
+                   if before.get(path) != after.get(path) and (path in listed or is_licence(path))]
+        if not changed:
+            return ["No licence changes upstream."]
+        lines, everything = ["Licence files that changed upstream:"], b""
+        for path in changed:
+            what = "added" if path not in before else "removed" if path not in after else "changed"
+            lines.append(f"  {what}: {path}" + (" (IN THE PATHS WE TAKE)" if taken(path, new["paths"]) else ""))
+        for path in changed:
+            diff = upstream_diff(source, old, new, [path])
+            everything += diff
+            lines += ["", *shown(diff, LICENCE_LINES_SHOWN, path)]
+        return [*lines, "", f"All of these differences: {self.write_report(old, new, 'licences', everything)}"]
+
+    def watch_report(self, old, new, source):
+        if not new.get("watch"):
+            return ["The manifest watches no files."]
+        diff = upstream_diff(source, old, new, new["watch"])
+        if not diff:
+            return ["No changes in the files we watch."]
+        stat_lines = upstream_diff(source, old, new, new["watch"], "--stat=100").decode(errors="replace").splitlines()
+        return ["Changes in the files we watch:", *stat_lines, "", *shown(diff, WATCH_LINES_SHOWN, "The difference"),
+                "", f"All of it: {self.write_report(old, new, 'watched', diff)}",
+                "Read it. If a patch of ours must follow a change there, run this first:",
+                f"  {self.command('edit', new['name'])}"]
+
+    def write_report(self, old, new, kind, content):
+        path = self.work_dir / "reports" / f"{new['name']}-{old['commit'][:10]}-{new['commit'][:10]}-{kind}.diff"
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(content)
+        return path
+
+
+def count(number, thing):
+    return f"{number} {thing}" if number == 1 else f"{number} {thing}es"
+
+
+def describe(entry):
+    return entry["commit"] + (f" ({entry['version']})" if entry.get("version") else "")
+
+
+def shown(diff, limit, what):
+    lines = diff.decode(errors="replace").splitlines()
+    return lines if len(lines) <= limit else [f"{what}: {len(lines)} lines, too long to show here."]
+
+
+def upstream_diff(source, old, new, paths, *options):
+    return source.run("diff", "--no-renames", *options, old["commit"], new["commit"], "--",
+                      *(f":(literal){path}" for path in paths)).stdout
+
+
+def is_licence(path):
+    *folders, name = path.split("/")
+    in_licence_folder = any(re.fullmatch(r"licen[cs]es", folder, re.IGNORECASE) for folder in folders)
+    return not SOURCE_CODE.search(name) and (in_licence_folder or bool(LICENCE_NAME.search(name)))
+
+
+def licence_problems(entry, base, files):
+    """Compare the licence files we hold, or a patch removed, with the manifest's list."""
+    listed = {item["path"] for item in entry["licence_files"]}
+    held = {path for path in base.keys() | files.keys() if is_licence(path)}
+    return ([f"vendor/{entry['name']}/{path}: a licence file that `licence_files` does not list"
+             for path in sorted(held - listed)]
+            + [f"vendor/{entry['name']}/{path}: in `licence_files`, but not in the files we take"
+               for path in sorted(listed - files.keys())])
+
+
+def files_on_disk(folder):
+    """Return {path: (mode, blob hash)} for a folder, in the form Repo.tree gives."""
+    found = {}
+    for parent, folders, names in os.walk(folder):
+        links = [name for name in folders if os.path.islink(os.path.join(parent, name))]
+        for name in names + links:
+            path = os.path.join(parent, name)
+            info = os.lstat(path)
+            if stat.S_ISLNK(info.st_mode):
+                mode, content = "120000", os.fsencode(os.readlink(path))
+            elif stat.S_ISREG(info.st_mode):
+                mode = "100755" if info.st_mode & stat.S_IXUSR else "100644"
+                content = Path(path).read_bytes()
+            else:
+                mode, content = "special", b""
+            blob = hashlib.sha1(b"blob %d\0" % len(content) + content).hexdigest()
+            found[os.path.relpath(path, folder)] = (mode, blob)
+    return found
+
+
+def write_state(repo, state):
+    (repo.git_dir / "vendor-state.json").write_text(json.dumps(state, indent=2) + "\n")
+
+
+def swap(pairs, scratch):
+    """Put each new file or folder in place of the old one, or leave them all as they were."""
+    kept = Path(tempfile.mkdtemp(dir=scratch, prefix="old-"))
+    undo = []
+    try:
+        for number, (target, new) in enumerate(pairs):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.exists():
+                target.rename(kept / str(number))
+                undo.append((kept / str(number), target))
+            if new:
+                new.rename(target)
+                undo.append((target, new))
+    except BaseException:
+        for now, was in reversed(undo):
+            now.rename(was)
+        raise
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="vendor", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--root", type=Path, default=HOME, help="the folder that holds imports/ and vendor/")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    for command in ("rebuild", "check"):
+        commands.add_parser(command).add_argument("name", nargs="?")
+    for command in ("update", "edit", "continue", "abort"):
+        commands.add_parser(command).add_argument("name")
+    update = commands.choices["update"]
+    update.add_argument("commit", help="a tag, branch, or full or short commit hash")
+    update.add_argument("--version", help="the version to record (the tag's name, if you give a tag)")
+    commands.choices["continue"].add_argument("--fewer", action="store_true", help="allow fewer patches than before")
+    args = parser.parse_args()
+    try:
+        vendor = Vendor(args.root)
+        names = [args.name] if args.name else [entry["name"] for entry in vendor.manifest.vendored]
+        if args.command == "rebuild":
+            vendor.rebuild(names)
+        elif args.command == "check":
+            vendor.check(names, everything=not args.name)
+        elif args.command == "update":
+            vendor.update(args.name, args.commit, args.version)
+        elif args.command == "edit":
+            vendor.edit(args.name)
+        elif args.command == "continue":
+            vendor.continue_(args.name, args.fewer)
+        else:
+            vendor.abort(args.name)
+    except Failure as error:
+        sys.exit(f"vendor: {error}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,397 @@
+class TestClass
+{
+    public string SomeProperty =>
+        "someLongStringValue__________________________"
+        + "someOtherLongStringValue_______________________________";
+
+    void TestMethod()
+    {
+        var someVar = "a string" + thatIsJust(shortEnough) + "to not wrap";
+
+        var someLongVariableName =
+            "a long string with just concatenation"
+            + "will break this way"
+            + "because of reasons such as the fact it is too long";
+
+        var someLongVariableName =
+            "a really loooooooooooooooong string"
+            + someMethodCall("with long args")
+            + "really long string";
+
+        var samePrecedenceAligns =
+            one_________________________________
+            + two_______________________________
+            - three_____________________________
+            + four______________________________;
+
+        var coalesceIsSpecial = someValue_________________________
+            ?? someOtherValue_______________________
+            ?? someOtherValue_______________________;
+
+        coalesceIsSpecial ??= someValue_________________________
+            ?? someOtherValue_______________________
+            ?? someOtherValue_______________________;
+
+        CallSomeLongMethodWithStringConcatenationThatShouldNotBreak(
+            csharpDirectory + ".generated.cs",
+            output.ToString()
+        );
+
+        var commentsDontBreakBinary =
+            // shouldn't break next line
+            true || false;
+
+        var commentsDontBreakBinary =
+            // shouldn't break next line
+            // shouldn't break next line
+            true || false;
+
+        var directivesDontBreakBinary =
+#pragma
+            true || false;
+
+        var conditionalIndentation = someBoolean
+            ? someLongValue____________________________________
+                + someLongValue____________________________________
+            : someLongValue____________________________________
+                + someLongValue____________________________________;
+
+        var someValue =
+            value1__________________ == value2_________________
+            != (value3_______________________ == value4___________________);
+
+        if (
+            one == two
+            || someValue_______________
+                == thisWillIndent_______________________________________________________________
+        ) { }
+
+        while (
+            one == two
+            || someValue_______________
+                == thisWillIndent_______________________________________________________________
+        ) { }
+
+        switch (
+            one == two
+            || someValue_______________
+                == thisWillIndent_______________________________________________________________
+        ) { }
+
+        do
+        {
+            CallSomething();
+        } while (
+            one == two
+            || someValue_______________
+                == thisWillIndent_______________________________________________________________
+        );
+
+        CallMethod(
+            "shouldIndentToMakeItClearWhereParametersAre"
+                + "someLongString_________________________________",
+            "SecondParameter"
+        );
+
+        var y = someList.Where(o =>
+            someLongValue_______________________
+            && theseShouldNotIndent_________________
+            && theseShouldNotIndent_________________
+                > butThisOneShould_________________________________________
+        );
+
+        var someVariable =
+            CallMethod(
+                someParameter_____________________________________,
+                someParameter_____________________________________
+            )
+            && CallMethod() == someValue;
+
+        var someValue = someLongThing___________________________.someLongThing_____________
+            ?? someOtherThing;
+
+        if (
+            one - two == three
+            || one + two == three
+            || one * two == three
+            || one / two == three
+            || one % two == three
+            || one != three
+            || one < two
+            || one > two
+            || one <= two
+            || one >= two
+            || one is null
+            || one as Something == null
+            || one - two > three
+            || someLongThing - someOtherLongThing__________________________________
+                > anotherLongThing
+        ) { }
+
+        if (
+            CallSomeMethod(
+                someParameter_____________________________________,
+                someParameter_____________________________________
+            ) == 0
+        ) { }
+
+        if (
+            someValue
+            && CallSomeMethod(
+                someParameter_____________________________________,
+                someParameter_____________________________________
+            ) == 0
+        ) { }
+
+        if (
+            CallSomeMethod(
+                someParameter_____________________________________,
+                someParameter_____________________________________
+            ) == 0
+            && someValue
+        ) { }
+
+        if (
+            CallMethod(
+                someParameter_____________________________________,
+                someParameter_____________________________________
+            )
+            && CallMethod(
+                someParameter_____________________________________,
+                someParameter_____________________________________
+            )
+        ) { }
+
+        if (
+            CallMethod(
+                someParameter_____________________________________,
+                someParameter_____________________________________
+            ) || CallMethod(shortValue, "shortValue")
+        ) { }
+
+        if (
+            CallMethod(
+                someParameter_____________________________________,
+                someParameter_____________________________________
+            )
+            || CallMethod(shortValue, "shortValue")
+            || CallMethod(shortValue1, "shortValue1")
+        ) { }
+
+        if (
+            CallSomeMethod(someParameter)
+            == someLongerValue_______________________________________________________________
+        ) { }
+
+        return someValue != someOtherValue
+            && someLongValue_____________________ == someOtherLongValue_____________________;
+
+        var someValue =
+            CallSomething(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            ) == someOtherValue;
+
+        var coalesceIsSpecial = CallSomething(
+            someLongValue__________________________________________,
+            someLongValue__________________________________________
+        ) ?? someOtherValue;
+
+        var x = someValue
+            .Property.CallLongMethod_____________________________________()
+            .CallMethod(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            )
+            ?? someOtherValue;
+
+        var x = someValue.CallMethod(
+            someLongValue__________________________________________,
+            someLongValue__________________________________________
+        ) ?? someOtherValue;
+
+        var x = someValue?.CallMethod(
+            someLongValue__________________________________________,
+            someLongValue__________________________________________
+        ) ?? someOtherValue;
+
+        var x = (
+            CallMethod(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            )
+        ) ?? someOtherValue;
+
+        var x = (
+            CallMethod(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            )
+        ).CallMethod() ?? someOtherValue;
+
+        var x = (
+            CallMethod(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            )
+        )?.CallMethod() ?? someOtherValue;
+
+        var x = (
+            CallMethod(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            )
+        )?.CallMethod(
+            someLongValue__________________________________________,
+            someLongValue__________________________________________
+        ) ?? someOtherValue;
+
+        var x = (
+            CallMethod(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            )
+        )
+            .CallMethod()
+            .CallMethod()
+            ?? someOtherValue;
+
+        var x = (
+            CallMethod(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            )
+        ).SomeProperty.CallMethod() ?? someOtherValue;
+
+        var x = (
+            CallMethod(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            )
+        )?.SomeProperty.CallMethod() ?? someOtherValue;
+
+        var x = (
+            CallMethod(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            )
+        )?.SomeProperty?.CallMethod() ?? someOtherValue;
+
+        var x = (
+            CallMethod(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            )
+        )
+            .SomeProperty.CallMethod()
+            .CallMethod()
+            ?? someOtherValue;
+
+        var x = (
+            CallMethod(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            )
+        )
+            ?.SomeProperty.CallMethod()
+            .CallMethod()
+            ?? someOtherValue;
+
+        var x = await CallMethodAsync(
+            someLongValue__________________________________________,
+            someLongValue__________________________________________
+        ) ?? someOtherValue;
+
+        var x = await SomeObject.CallMethodAsync(
+            someLongValue__________________________________________,
+            someLongValue__________________________________________
+        ) ?? someOtherValue;
+
+        var x = await SomeObject
+            .CallMethod()
+            .CallMethodAsync(
+                someLongValue__________________________________________,
+                someLongValue__________________________________________
+            )
+            ?? someOtherValue;
+
+        var x = (IEnumerable<SomeClass>?)
+            someValue.CallLongMethod____________________________________________________()
+            ?? someOtherValue;
+
+        var x = (IEnumerable<SomeClass>?)(
+            someLongValue____________________________________________
+            ?? someLongValue____________________________________________
+        ) ?? someOtherValue;
+
+        var x = someValue
+            .Property.CallLongMethod_____________________________________()
+            .CallMethod__________()
+            ?? throw new Exception();
+
+        var x = someValue
+            .Property.CallLongMethod_____________________________________()
+            .CallMethod__________(someParameter)
+            ?? throw new Exception();
+
+        var x = someValue
+            .Property.CallLongMethod_____________________________________()
+            .CallLongMethod___________________________________________________()
+            ?? throw new Exception();
+
+        return SomeObject.CallSomeMethod___________()
+            ?? SomeObject.CallSomeMethod___________()
+            ?? new SomeObject();
+
+        var storeObject = entityType.GetSchemaQualifiedTableName()
+            ?? entityType.GetInsertStoredProcedure()?.GetSchemaQualifiedName()
+            ?? entityType.GetDeleteStoredProcedure()?.GetSchemaQualifiedName()
+            ?? entityType.GetUpdateStoredProcedure()?.GetSchemaQualifiedName();
+
+        return parameterDescriptor.BindingInfo.Binder
+            ?? Binders.GetBinder(parameterDescriptor.ParameterType);
+
+        var x = someValue.SomeCall()?.SomeCall().SomeProperty
+            ?? someValue.SomeCall()?.SomeCall().SomeProperty;
+
+        var x = someValue.SomeCall().SomeProperty.SomeProperty
+            ?? someValue.SomeCall().SomeProperty.SomeProperty;
+
+        var x = someValue.SomeCall().SomeProperty?.SomeCall().SomeProperty
+            ?? someValue.SomeCall().SomeProperty?.SomeCall().SomeProperty;
+
+        var x = someValue.SomeCall()?.SomeProperty_______________________
+            ?? someValue.SomeCall()?.SomeProperty_______________________;
+
+        var x = someValue.SomeCall().SomeProperty_______________________
+            ?? someValue.SomeCall().SomeProperty_______________________;
+
+        var x = someValue.SomeCall()?.A______().B______().C______()
+            ?? someValue.SomeCall()?.A______().B______().C______();
+
+        var x = someValue.SomeCall().A_______.B_______.C_______
+            ?? someValue.SomeCall().A_______.B_______.C_______;
+
+        var x = someValue switch
+        {
+            "" => someLongValue_________________________________,
+            null => someLongValue_________________________________,
+            _ => someLongValue_________________________________,
+        } ?? someOtherValue;
+
+        var notIdealSee355 =
+            variable
+                .Replace(someParameter_______________________, '.')
+                .Replace(someParameter_______________________, '.') + ".";
+
+        UglyButConsistentWithPrettier(
+            someValue
+                == someLongThing__________________________________________________________________
+                || someOtherValue
+                    == someOtherLongThing________________________________________________,
+            secondParameter
+        );
+
+        var x = one >>> two;
+    }
+}

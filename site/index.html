@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Šanû: a diff that reads the syntax</title>
+<meta name="description" content="Šanû compares two versions of a source file by its syntax. A change of layout shows as no change, and code that moved shows as moved.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/site.js"></script>
+<script type="module" src="js/front.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">Šanû</a>
+    <nav aria-label="Site">
+      <a href="examples.html">Examples</a>
+      <a href="compare.html">Compare your files</a>
+      <a class="end" data-github="" href="#">Source</a>
+      <a href="THIRD-PARTY-NOTICES.txt">Notices</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <aside class="from-tom" aria-label="A note from Tom">
+    <p>I vibe coded Šanû with Claude and Codex; I contributed the idea and some feedback. I make no promises about it, but I am finding it useful!</p>
+    <p class="signed">Tom</p>
+  </aside>
+
+  <section class="hero">
+    <h1>Šanû <small>A diff for code that ignores layout and sees moves</small></h1>
+    <p class="say"><em>Say it “sha-NOO” (/ʃaˈnuː/). It is Akkadian for “to change”.</em></p>
+    <p class="lead">Šanû compares two versions of a source file by its syntax. It re-formats both sides the same way, at the width you have, so a change of layout shows as no change. Make the window wider or narrower and it lays the code out again. Code that moved shows as moved, and inside it you see what changed on the way.</p>
+    <div class="actions">
+      <a class="button primary" href="compare.html">Try it in your browser</a>
+      <a class="button" href="examples.html">See more examples</a>
+      <a class="button" data-github="releases" href="#">Download</a>
+    </div>
+  </section>
+
+  <section class="front-example" aria-labelledby="front-title">
+    <div class="example-head">
+      <p class="example-label" id="front-label">Example: a real change</p>
+      <h2 id="front-title">Loading the example…</h2>
+      <p id="front-description"></p>
+      <p class="example-source" id="front-source"></p>
+    </div>
+    <div id="front-example"></div>
+  </section>
+
+  <h2>What it does</h2>
+  <ul class="points">
+    <li><h3>Layout is not a change</h3><p>Both sides go through the same formatter at the width you have, so new line breaks, quotes and trailing commas leave nothing to read.</p></li>
+    <li><h3>Moves are moves</h3><p>A function that moved is marked at both ends, with the line it went to, and only the tokens that changed on the way are marked.</p></li>
+    <li><h3>Tokens, not lines</h3><p>Šanû marks the names, numbers and strings that changed, not every line they sit on.</p></li>
+    <li><h3>Ten languages</h3><p>Ruff lays out Python, and Biome lays out TypeScript, TSX, JavaScript, JSX and CSS. Šanû itself lays out Rust, HTML and Django templates, JSON and TOML. Other files are shown as written.</p></li>
+  </ul>
+
+  <h2>Built on</h2>
+  <p class="built-on">Šanû did not invent structural diffs. <a href="https://github.com/Wilfred/difftastic">Difftastic</a>, by Wilfred Hughes, showed how well a diff can work when it reads the syntax, and Šanû uses a copy of its matcher to pair up the tokens on each side. Nor are its other ideas new. <a href="https://semanticdiff.com/">SemanticDiff</a> hides changes of formatting and finds moved code; <a href="https://github.com/GumTreeDiff/gumtree">GumTree</a> and <a href="https://github.com/yinwang0/ydiff">ydiff</a> find moves in syntax trees; and git marks moved lines with <a href="https://git-scm.com/docs/git-diff#Documentation/git-diff.txt---color-movedltmodegt"><code>--color-moved</code></a>. Šanû puts these together: it lays out both sides at the width you have, with Ruff, Biome or a formatter of its own, then matches the tokens and marks moves. It also relies on <a href="https://tree-sitter.github.io/">tree-sitter</a> and its grammars to parse, <a href="https://github.com/astral-sh/ruff">Ruff</a> to lay out Python, <a href="https://biomejs.dev/">Biome</a> to lay out TypeScript, JavaScript and CSS, and <a href="https://rust-analyzer.github.io/">rust-analyzer</a>'s parser to check Rust. Our thanks to all of them. The <a href="THIRD-PARTY-NOTICES.txt">third-party notices</a> list every project it uses.</p>
+
+  <h2>Get Šanû</h2>
+  <div class="get">
+    <div><a data-github="releases" href="#"><strong>Downloads</strong></a><p>Builds for each release, on GitHub.</p></div>
+    <div><a data-github="readme" href="#"><strong>Build from source</strong></a><p>The README says how to build the command, use it with <code>git diff</code>, read its JSON and call the Rust library.</p></div>
+    <div><a data-github="" href="#"><strong>Source</strong></a><p>Rust, under the <a href="LICENSE">MIT licence</a>. See the <a href="THIRD-PARTY-NOTICES.txt">third-party notices</a> for the code it builds on.</p></div>
+  </div>
+</main>
+<footer>
+  <div class="wrap">
+    <span>Šanû is free software under the <a href="LICENSE">MIT licence</a>.</span>
+    <a href="THIRD-PARTY-NOTICES.txt">Third-party notices</a>
+    <a data-github="" href="#">Source on GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

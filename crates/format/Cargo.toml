@@ -1,0 +1,23 @@
+[package]
+name = "sanu-format"
+description = "Lays out source code at a width: Tree-sitter reads it, ruff_formatter prints it."
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+ruff_formatter = "=0.0.23"
+ruff_text_size = "=0.0.23"
+tree-sitter = "=0.26.10"
+tree-sitter-c-sharp = { version = "=0.24.0", optional = true }
+tree-sitter-rust-orchard = "=0.16.6"
+
+# C# is one of the languages Šanû builds only on request.
+[features]
+csharp = ["dep:tree-sitter-c-sharp"]
+
+[[bin]]
+name = "format-batch"
+path = "src/bin/format-batch.rs"
+required-features = ["csharp"]

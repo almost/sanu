@@ -1,0 +1,8 @@
+language: JavaScript
+status: changed
+old 0:36-38 normal "ul"
+old 0:82-86 normal "name"
+old 0:96-98 normal "ul"
+new 0:36-38 normal "ol"
+new 0:82-87 normal "label"
+new 0:97-99 normal "ol"

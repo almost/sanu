@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Build Šanû for the browser: crates/wasm as a WebAssembly module for
+wasm-bindgen.
+
+  wasm               build into target/wasm-pkg
+  wasm --out DIR     build into DIR
+  wasm --features F  add Cargo features, such as all-languages or lang-go,lang-php.
+                     With none, the module has the ten core languages, as the demo
+                     does
+
+It writes sanu_wasm.js, sanu_wasm_bg.wasm and their types, with LICENSE and
+THIRD-PARTY-NOTICES.txt beside them, and prints the module's size raw and
+gzipped.
+
+The grammars are C, so it needs a clang that targets wasm32 and its llvm-ar, and
+the wasm-bindgen command at the version the crate pins. These variables override
+where it looks for them:
+
+  SANU_WASM_CLANG      default: Homebrew's LLVM clang, else clang on PATH
+  SANU_WASM_AR         default: llvm-ar beside that clang, else on PATH
+  SANU_WASM_BINDGEN    default: wasm-bindgen on PATH, else ~/.cargo/bin/wasm-bindgen
+  SANU_WASM_OPT        default: wasm-opt on PATH
+
+It runs wasm-opt only when SANU_WASM_OPT_FLAGS gives its flags, such as "-Oz",
+since wasm-opt makes the gzipped module larger (see the README).
+
+crates/wasm/README.md says what affects the size.
+"""
+
+import sys
+
+if sys.version_info < (3, 11):
+    sys.exit("wasm: needs Python 3.11 or newer, and this is %d.%d" % sys.version_info[:2])
+
+import argparse
+import gzip
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent.parent
+TARGET = "wasm32-unknown-unknown"
+PROFILE = "wasm"
+# 0.1.9 refuses tree-sitter 0.26 on wasm32, so the lock file keeps this one.
+HEADERS_CRATE = ("tree-sitter-language", "0.1.7")
+# Our copy of its assert.h, which comes first. See the comment in it.
+OVERLAY = HOME / "crates" / "wasm" / "c-include"
+# tree-sitter-language's stdlib.c mixes `Region` and `struct Region`, which newer
+# clangs reject unless told otherwise.
+C_WARNINGS = ["-Wno-incompatible-pointer-types"]
+# What rustc's wasm32 target turns on, which wasm-opt must be told about.
+WASM_FEATURES = ["--enable-bulk-memory", "--enable-nontrapping-float-to-int", "--enable-sign-ext",
+                 "--enable-mutable-globals", "--enable-reference-types", "--enable-multivalue"]
+
+
+class Failure(Exception):
+    """Something the user must act on. The message is all they see."""
+
+
+def run(command, **options):
+    print("+", " ".join(str(part) for part in command), flush=True)
+    result = subprocess.run(command, cwd=HOME, **options)
+    if result.returncode:
+        raise Failure(f"{Path(str(command[0])).name} failed with status {result.returncode}")
+    return result
+
+
+def found(variable, *candidates):
+    """The tool the variable names, or the first candidate there is."""
+    if chosen := os.environ.get(variable):
+        return chosen
+    for candidate in candidates:
+        if candidate and (path := shutil.which(str(candidate))):
+            return path
+    raise Failure(f"cannot find {Path(str(candidates[-1])).name}: set {variable}")
+
+
+def headers():
+    """The folder of tree-sitter-language's wasm headers, as cargo has fetched it."""
+    result = run(["cargo", "metadata", "--format-version", "1", "--locked"], capture_output=True)
+    for package in json.loads(result.stdout)["packages"]:
+        if (package["name"], package["version"]) == HEADERS_CRATE:
+            return Path(package["manifest_path"]).parent / "wasm" / "include"
+    raise Failure("Cargo.lock has no %s %s" % HEADERS_CRATE)
+
+
+def path_flags():
+    """Panic messages hold source paths. Keep the builder's home folder out of the module."""
+    cargo_home = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
+    return [f"--remap-path-prefix={HOME}=sanu", f"--remap-path-prefix={cargo_home}=cargo"]
+
+
+def size(module):
+    raw = module.read_bytes()
+    zipped = len(gzip.compress(raw, compresslevel=9))
+    shown = module.relative_to(HOME) if module.is_relative_to(HOME) else module
+    print(f"{shown}: {len(raw):,} bytes, {zipped:,} gzipped")
+    return len(raw), zipped
+
+
+def build(out, features=None):
+    clang = found("SANU_WASM_CLANG", "/opt/homebrew/opt/llvm/bin/clang", "clang")
+    ar = found("SANU_WASM_AR", Path(clang).parent / "llvm-ar", "llvm-ar")
+    bindgen = found("SANU_WASM_BINDGEN", "wasm-bindgen", Path.home() / ".cargo" / "bin" / "wasm-bindgen")
+    opt_flags = os.environ.get("SANU_WASM_OPT_FLAGS", "").split()
+    wasm_opt = found("SANU_WASM_OPT", "wasm-opt") if opt_flags else None
+
+    suffix = TARGET.replace("-", "_")
+    environment = dict(os.environ)
+    environment[f"CC_{suffix}"] = clang
+    environment[f"AR_{suffix}"] = ar
+    environment[f"CFLAGS_{suffix}"] = " ".join(
+        ["-isystem", str(OVERLAY), "-isystem", str(headers())] + C_WARNINGS)
+    flags = os.environ.get("CARGO_ENCODED_RUSTFLAGS", "").split("\x1f") if "CARGO_ENCODED_RUSTFLAGS" in os.environ \
+        else os.environ.get("RUSTFLAGS", "").split()
+    flags += path_flags()
+    # ra_ap_syntax, which reads Rust, drops each parse tree on a thread of its own
+    # unless this is set, and wasm32 cannot start a thread, so it would panic.
+    flags += ["--cfg", "no_salsa_async_drops"]
+    environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flag for flag in flags if flag)
+    environment.pop("RUSTFLAGS", None)
+    run(["cargo", "build", "-p", "sanu-wasm", "--profile", PROFILE, "--target", TARGET, "--locked",
+         *(["--features", features] if features else [])],
+        env=environment)
+
+    built = HOME / "target" / TARGET / PROFILE / "sanu_wasm.wasm"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    run([bindgen, "--target", "web", "--remove-name-section", "--remove-producers-section",
+         "--out-dir", out, built])
+    module = out / "sanu_wasm_bg.wasm"
+    if wasm_opt:
+        run([wasm_opt, *opt_flags, *WASM_FEATURES, module, "-o", module])
+    for name in ["LICENSE", "THIRD-PARTY-NOTICES.txt"]:
+        shutil.copy(HOME / name, out / name)
+
+    size(module)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="wasm", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", type=Path, default=HOME / "target" / "wasm-pkg",
+                        help="the folder to write, which it empties first")
+    parser.add_argument("--features", help="Cargo features of sanu-wasm to turn on, such as all-languages")
+    args = parser.parse_args()
+    try:
+        build(args.out.resolve(), args.features)
+    except Failure as error:
+        sys.exit(f"wasm: {error}")
+
+
+if __name__ == "__main__":
+    main()

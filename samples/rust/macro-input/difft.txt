@@ -1,0 +1,6 @@
+language: Rust
+status: changed
+old 0:30-34 normal "work"
+old 0:34-35 delimiter "("
+old 0:35-36 delimiter ")"
+new 0:30-36 keyword "return"

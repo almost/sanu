@@ -1,0 +1,237 @@
+# Real C# files from dotnet/runtime, as they are at each commit. Nothing is copied
+# here: the harness reads each file with `git show COMMIT:PATH` from a clone of
+# dotnet/runtime. Files deleted at a commit are left out.
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "c26cc057842450fd4d8d1e70416c978c07d5e5cc"
+paths = [
+  "src/tasks/Common/Builders/AppBuilderTask.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "c0efeca5b6af4bfdd8af77e1771d7bf0c9966eaa"
+paths = [
+  "src/mono/wasm/Wasm.Build.Tests/Blazor/AppsettingsTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/Blazor/AssetCachingTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/Blazor/BuildPublishTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/Blazor/EventPipeDiagnosticsTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/Blazor/NoopNativeRebuildTest.cs",
+  "src/mono/wasm/Wasm.Build.Tests/Blazor/SimpleRunTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/Blazor/WorkloadRequiredTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/BuildTestBase.cs",
+  "src/mono/wasm/Wasm.Build.Tests/Common/BuildEnvironment.cs",
+  "src/mono/wasm/Wasm.Build.Tests/Common/EnvironmentVariables.cs",
+  "src/mono/wasm/Wasm.Build.Tests/DebugLevelTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/GenerateWasmBootJsonTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/IcuShardingTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/IcuShardingTests2.cs",
+  "src/mono/wasm/Wasm.Build.Tests/IcuTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/IcuTestsBase.cs",
+  "src/mono/wasm/Wasm.Build.Tests/InvariantGlobalizationTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/JsonManifestReaderTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/LibraryInitializerTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/MainWithArgsTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/MemoryTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/NativeBuildTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/NativeLibraryTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/NativeRebuildTests/FlagsChangeRebuildTest.cs",
+  "src/mono/wasm/Wasm.Build.Tests/NativeRebuildTests/NativeRebuildTestsBase.cs",
+  "src/mono/wasm/Wasm.Build.Tests/NativeRebuildTests/OptimizationFlagChangeTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/NonWasmTemplateBuildTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/PInvokeTableGeneratorTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/ProjectProviderBase.cs",
+  "src/mono/wasm/Wasm.Build.Tests/ReadyToRunTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/SatelliteAssembliesTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/Templates/NativeBuildTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/Templates/WasmTemplateTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/Templates/WasmTemplateTestsBase.cs",
+  "src/mono/wasm/Wasm.Build.Tests/WasmNativeDefaultsTests.cs",
+  "src/mono/wasm/Wasm.Build.Tests/WasmSdkBasedProjectProvider.cs",
+  "src/tasks/Microsoft.NET.Sdk.WebAssembly.Pack.Tasks/GenerateWasmBootJson.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "2307f4083504ad3ed4c38dc279013e99244bf2d2"
+paths = [
+  "src/libraries/Common/tests/System/Security/Cryptography/AlgorithmImplementations/CompositeMLKem/CompositeMLKemTestVector.cs",
+  "src/libraries/System.Security.Cryptography.Pkcs/src/Internal/Cryptography/Pal/AnyOS/ManagedPal.Kem.cs",
+  "src/libraries/System.Security.Cryptography.Pkcs/src/System/Security/Cryptography/Pkcs/EnvelopedCms.Kem.cs",
+  "src/libraries/System.Security.Cryptography.Pkcs/tests/EnvelopedCms/CompositeMLKemCmsTestData.cs",
+  "src/libraries/System.Security.Cryptography.Pkcs/tests/EnvelopedCms/CompositeMLKemDecryptTests.cs",
+  "src/libraries/System.Security.Cryptography.Pkcs/tests/EnvelopedCms/CompositeMLKemEncryptTests.cs",
+  "src/libraries/System.Security.Cryptography.Pkcs/tests/EnvelopedCms/MLKemDecryptTests.cs",
+  "src/libraries/System.Security.Cryptography.Pkcs/tests/Oids.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "c2e4466c30252873ebb828f1d95803d79ac8f03d"
+paths = [
+  "src/libraries/System.Text.Json/src/System/Text/Json/Serialization/Converters/Object/ObjectConverterFactory.cs",
+  "src/libraries/System.Text.Json/src/System/Text/Json/Serialization/Metadata/ReflectionMemberAccessor.cs",
+  "src/libraries/System.Text.Json/tests/System.Text.Json.Tests/Serialization/ConstructorTests.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "950f02baf652942923f1df6faef13be78b1404c7"
+paths = [
+  "src/tools/illink/src/ILLink.RoslynAnalyzer/ITypeSymbolExtensions.cs",
+  "src/tools/illink/test/ILLink.RoslynAnalyzer.Tests/TypeClassificationAnalyzerTests.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "57052d553f55f47c07749070e1fa6f37ff85498f"
+paths = [
+  "src/tools/ilasm/src/ILAssembler/PreprocessedTokenSource.cs",
+  "src/tools/ilasm/tests/ILAssembler.Tests/PreprocessedTokenSourceTests.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "a0ec76597fa5700d5519547c22ea1f33c8858dc2"
+paths = [
+  "src/coreclr/System.Private.CoreLib/src/System/Runtime/ExceptionServices/AsmOffsets.cs",
+  "src/coreclr/nativeaot/Common/src/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs",
+  "src/coreclr/nativeaot/Common/src/Internal/Runtime/TransitionBlock.cs",
+  "src/coreclr/nativeaot/Runtime.Base/src/System/Runtime/CachedInterfaceDispatch.cs",
+  "src/coreclr/nativeaot/Runtime.Base/src/System/Runtime/ExceptionHandling.cs",
+  "src/coreclr/nativeaot/Runtime.Base/src/System/Runtime/ExceptionIDs.cs",
+  "src/coreclr/nativeaot/System.Private.CoreLib/src/Internal/Runtime/Augments/RuntimeAugments.cs",
+  "src/coreclr/nativeaot/System.Private.CoreLib/src/Internal/Runtime/CompilerServices/FunctionPointerOps.cs",
+  "src/coreclr/nativeaot/System.Private.CoreLib/src/System/Runtime/RuntimeImports.cs",
+  "src/coreclr/nativeaot/System.Private.CoreLib/src/System/RuntimeExceptionHelpers.cs",
+  "src/coreclr/nativeaot/System.Private.Reflection.Execution/src/Internal/Reflection/Execution/ExecutionEnvironmentImplementation.MappingTables.cs",
+  "src/coreclr/nativeaot/System.Private.StackTraceMetadata/src/Internal/StackTraceMetadata/StackTraceMetadata.cs",
+  "src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeSystemContextFactory.cs",
+  "src/coreclr/nativeaot/Test.CoreLib/src/System/RuntimeExceptionHelpers.cs",
+  "src/libraries/System.Private.CoreLib/src/System/Runtime/InteropServices/RuntimeInformation.cs",
+  "src/libraries/System.Private.CoreLib/src/System/SpanHelpers.ByteMemOps.cs",
+  "src/libraries/System.Private.CoreLib/src/System/Threading/Interlocked.cs",
+  "src/native/managed/cdac/Microsoft.Diagnostics.DataContractReader.Contracts/Contracts/StackWalk/Context/WasmContext.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "e2d6603f33036cc421b5be5648752ec68550208c"
+paths = [
+  "src/libraries/System.Private.CoreLib/src/System/Memory.cs",
+  "src/libraries/System.Private.CoreLib/src/System/MemoryExtensions.cs",
+  "src/libraries/System.Private.CoreLib/src/System/ReadOnlyMemory.cs",
+  "src/libraries/System.Private.CoreLib/src/System/ReadOnlySpan.cs",
+  "src/libraries/System.Private.CoreLib/src/System/Span.cs",
+  "src/libraries/System.Private.CoreLib/src/System/String.Manipulation.cs",
+  "src/libraries/System.Private.CoreLib/src/System/String.cs",
+  "src/libraries/System.Private.CoreLib/src/System/Text/StringBuilder.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "30d28af1a4405cfc256f1fe6c1475c5bb59480f9"
+paths = [
+  "src/coreclr/System.Private.CoreLib/src/System/Threading/ManagedThreadId.CoreCLR.Multithreading.cs",
+  "src/coreclr/System.Private.CoreLib/src/System/Threading/ManagedThreadId.CoreCLR.SingleThreading.cs",
+  "src/coreclr/nativeaot/System.Private.CoreLib/src/System/Runtime/CompilerServices/ClassConstructorRunner.cs",
+  "src/coreclr/nativeaot/System.Private.CoreLib/src/System/Threading/ManagedThreadId.Multithreading.cs",
+  "src/coreclr/nativeaot/System.Private.CoreLib/src/System/Threading/ManagedThreadId.SingleThreading.cs",
+  "src/coreclr/nativeaot/System.Private.CoreLib/src/System/Threading/Thread.NativeAot.Multithreading.cs",
+  "src/coreclr/nativeaot/System.Private.CoreLib/src/System/Threading/Thread.NativeAot.SingleThreading.cs",
+  "src/coreclr/nativeaot/System.Private.CoreLib/src/System/Threading/Thread.NativeAot.Unix.SingleThreading.cs",
+  "src/coreclr/nativeaot/System.Private.CoreLib/src/System/Threading/Thread.NativeAot.Windows.cs",
+  "src/coreclr/nativeaot/System.Private.CoreLib/src/System/Threading/Thread.NativeAot.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "83db2fe09bdace4f6cf5dfc3c86badcb84c690ec"
+paths = [
+  "src/libraries/System.Runtime.InteropServices.JavaScript/tests/JSImportGenerator.UnitTest/UnsafeCodeGeneration.cs",
+  "src/libraries/System.Runtime.InteropServices/gen/Common/MemorySafetyRules.cs",
+  "src/libraries/System.Runtime.InteropServices/tests/ComInterfaceGenerator.Unit.Tests/ComInterfaceGeneratorOutputShape.cs",
+  "src/libraries/System.Runtime.InteropServices/tests/ComInterfaceGenerator.Unit.Tests/UnsafeCodeGeneration.cs",
+  "src/libraries/System.Runtime.InteropServices/tests/LibraryImportGenerator.UnitTests/ConvertToLibraryImportFixerTests.cs",
+  "src/libraries/System.Runtime.InteropServices/tests/LibraryImportGenerator.UnitTests/UnsafeCodeGeneration.cs",
+  "src/tests/Loader/classloader/MixedMode/MixedMode.cs",
+  "src/tools/illink/test/ILLink.RoslynAnalyzer.Tests/UnsafeContextCodeFixTests.cs",
+  "src/tools/illink/test/ILLink.RoslynAnalyzer.Tests/UnsafeMigrationTestHelpers.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "096877240648650996bf57c9203ae428c99fc0f6"
+paths = [
+  "src/tools/ilasm/src/ILAssembler/Actions/GrammarActions.BuildImage.cs",
+  "src/tools/ilasm/src/ILAssembler/Diagnostic.cs",
+  "src/tools/ilasm/tests/ILAssembler.Tests/ExportedTypeTests.cs",
+  "src/tools/ilasm/tests/ILAssembler.Tests/NativeExportTests.cs",
+  "src/tools/ilasm/tests/ilasm.Tests/CommandLineTests.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "6b592cdba8c3d9b822289f3a0fe215f00d81f37c"
+paths = [
+  "src/tools/ilasm/src/ILAssembler/Actions/GrammarActions.Instructions.References.cs",
+  "src/tools/ilasm/src/ILAssembler/Actions/GrammarActions.Manifest.Typedefs.cs",
+  "src/tools/ilasm/src/ILAssembler/Actions/GrammarActions.Signatures.References.cs",
+  "src/tools/ilasm/src/ILAssembler/EntityRegistry.cs",
+  "src/tools/ilasm/src/ILAssembler/MethodBodyWriter.cs",
+  "src/tools/ilasm/src/ILAssembler/PseudoCustomAttributes.Identity.cs",
+  "src/tools/ilasm/tests/ILAssembler.Tests/CustomAttributeTests.cs",
+  "src/tools/ilasm/tests/ILAssembler.Tests/MemberReferenceTests.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "4c3c15ce09e962942f29778d5b36f55beb3b9f98"
+paths = [
+  "src/libraries/System.Reflection.Emit/src/System/Reflection/Emit/FieldBuilderImpl.cs",
+  "src/libraries/System.Reflection.Emit/tests/PersistedAssemblyBuilder/AssemblySaveTypeBuilderTests.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "01308afa4df6c39a6c9b36009334e516dae00042"
+paths = [
+  "src/coreclr/System.Private.CoreLib/src/System/Runtime/CompilerServices/AsyncHelpers.CoreCLR.cs",
+  "src/tests/async/synchronization-context/synchronization-context.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "64088bdd2c4145c22a36d8532251b1095f795aa5"
+paths = [
+  "src/libraries/System.IO.Compression.Brotli/src/System/IO/Compression/dec/BrotliStream.Decompress.cs",
+  "src/libraries/System.IO.Compression.Brotli/tests/CompressionStreamUnitTests.Brotli.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "c3c299595843b4a84c0361e144a1bacf5e4ad2d2"
+paths = [
+  "src/libraries/System.IO.Compression/src/System/IO/Compression/ZipArchiveEntry.Async.cs",
+  "src/libraries/System.IO.Compression/src/System/IO/Compression/ZipArchiveEntry.cs",
+  "src/libraries/System.IO.Compression/tests/ZipArchive/zip_LargeFiles.cs",
+  "src/libraries/System.IO.Compression/tests/ZipArchive/zip_UpdateTests.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "69b973f6bc5499d710c7ecba4cc5ae2e5b888582"
+paths = [
+  "src/tests/async/returns/returns.cs",
+]
+
+[[source]]
+repo = "https://github.com/dotnet/runtime"
+commit = "7d32b70c26ebfcdae48f739a2cba499391681d78"
+paths = [
+  "src/libraries/Common/src/Polyfills/CharPolyfills.cs",
+  "src/libraries/System.Text.Json/src/System/Text/Json/JsonHelpers.cs",
+  "src/libraries/System.Text.Json/src/System/Text/Json/Serialization/Converters/Value/EnumConverter.cs",
+  "src/libraries/System.Text.Json/tests/System.Text.Json.Tests/Serialization/EnumConverterTests.cs",
+]

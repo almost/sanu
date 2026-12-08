@@ -1,0 +1,14 @@
+GlobalStatement();
+
+WithNewLine();
+WithNoNewLine();
+
+// comment
+WithComment();
+
+#error Error
+WithDirective();
+
+{
+    var doExtraLineAboveThisBlock = 0;
+}

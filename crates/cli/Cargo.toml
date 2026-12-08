@@ -1,0 +1,33 @@
+[package]
+name = "sanu-cli"
+description = "The sanu command: shows a diff in the terminal, as JSON, or for git."
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "sanu"
+path = "src/main.rs"
+
+[dependencies]
+sanu = { path = "../sanu" }
+sanu-json = { path = "../json" }
+serde_json = { version = "=1.0.154", features = ["raw_value"] }
+terminal_size = "=0.4.4"
+unicode-segmentation = "=1.13.3"
+unicode-width = "=0.2.3"
+
+# The languages beyond the default ten, as in the `sanu` crate.
+[features]
+all-languages = ["sanu/all-languages"]
+lang-c = ["sanu/lang-c"]
+lang-cpp = ["sanu/lang-cpp"]
+lang-csharp = ["sanu/lang-csharp"]
+lang-go = ["sanu/lang-go"]
+lang-java = ["sanu/lang-java"]
+lang-kotlin = ["sanu/lang-kotlin"]
+lang-markdown = ["sanu/lang-markdown"]
+lang-php = ["sanu/lang-php"]
+lang-ruby = ["sanu/lang-ruby"]
+lang-swift = ["sanu/lang-swift"]

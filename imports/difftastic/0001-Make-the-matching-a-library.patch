@@ -1,0 +1,500 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sanu <sanu@localhost>
+Date: Fri, 4 Dec 2026 09:47:59 +0000
+Subject: [PATCH] Make the matching a library
+
+Add a Cargo.toml and a src/lib.rs, and change none of upstream's files.
+
+We want the tokens that match as data, and upstream has only a program that
+prints them. lib.rs takes the place of main.rs and options.rs, which bring in
+the display code and its dependencies. It runs the matching the way upstream's
+`diff_file_content` does and turns the result into plain public types. When
+upstream changes main.rs, options.rs or its dependencies, change these two
+files to match.
+
+diff --git a/Cargo.toml b/Cargo.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..edbdc1821d5d7610dc740455ca38868a2715209b
+--- /dev/null
++++ b/Cargo.toml
+@@ -0,0 +1,35 @@
++[package]
++name = "difftastic-matching"
++description = "The matching from difftastic as a library. A changed copy, not the original."
++repository = "https://github.com/Wilfred/difftastic"
++license = "MIT"
++version = "0.72.0"
++edition = "2021"
++rust-version = "1.85.0"
++
++[lib]
++test = false
++doctest = false
++
++# Each version is the one in upstream's Cargo.lock.
++[dependencies]
++bumpalo = "=3.20.3"
++glob = "=0.3.4"
++hashbrown = "=0.17.1"
++humansize = "=2.1.3"
++imara-diff = { version = "=0.2.0", default-features = false }
++lazy_static = "=1.4.0"
++line-numbers = "=0.3.1"
++log = "=0.4.21"
++radix-heap = "=0.4.2"
++regex = "=1.12.2"
++rustc-hash = "=2.0.0"
++smallvec = "=1.13.2"
++streaming-iterator = "=0.1.9"
++strsim = "=0.11.1"
++strum = { version = "=0.28.0", features = ["derive"] }
++tree-sitter = "=0.26.10"
++tree-sitter-javascript = "=0.25.0"
++tree-sitter-python = "=0.25.0"
++tree-sitter-typescript = "=0.23.2"
++typed-arena = "=2.0.2"
+diff --git a/src/lib.rs b/src/lib.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e89b9aa546547ad7a0d7a555bff01f77f980b974
+--- /dev/null
++++ b/src/lib.rs
+@@ -0,0 +1,439 @@
++//! The part of difftastic that decides which tokens match between two versions
++//! of a file, as a library.
++//!
++//! This file is not from upstream. It takes the place of upstream's `main.rs`
++//! and `options.rs`, and gives the matching a public API with types of its own.
++
++// We do not use all of the code in the files we take.
++#![allow(dead_code)]
++// The rest are from the top of upstream's main.rs, which gives the reasons.
++#![allow(renamed_and_removed_lints)]
++#![allow(clippy::type_complexity)]
++#![allow(clippy::comparison_to_empty)]
++#![allow(clippy::too_many_arguments)]
++#![allow(clippy::if_same_then_else)]
++#![allow(clippy::mutable_key_type)]
++#![allow(unknown_lints)]
++#![allow(clippy::manual_unwrap_or_default)]
++#![allow(clippy::implicit_saturating_sub)]
++#![allow(clippy::needless_as_bytes)]
++
++mod constants;
++mod diff;
++mod hash;
++mod line_parser;
++mod lines;
++mod parse;
++mod words;
++
++/// What the files we take need from upstream's `options.rs`.
++mod options {
++    pub(crate) const DEFAULT_BYTE_LIMIT: usize = 1_000_000;
++    pub(crate) const DEFAULT_GRAPH_LIMIT: usize = 3_000_000;
++    pub(crate) const DEFAULT_PARSE_ERROR_LIMIT: usize = 0;
++
++    pub(crate) struct DiffOptions {
++        pub(crate) graph_limit: usize,
++        pub(crate) byte_limit: usize,
++        pub(crate) parse_error_limit: usize,
++        pub(crate) ignore_comments: bool,
++    }
++}
++
++#[macro_use]
++extern crate log;
++
++use std::borrow::Cow;
++use std::path::Path;
++
++use line_numbers::SingleLineSpan;
++use typed_arena::Arena;
++
++use crate::constants::Side;
++use crate::diff::changes::ChangeMap;
++use crate::diff::shortest_path::mark_syntax;
++use crate::diff::sliders::fix_all_sliders;
++use crate::diff::unchanged::mark_unchanged;
++use crate::options::DiffOptions;
++use crate::parse::guess_language::{self, guess, language_name};
++use crate::parse::syntax::{self, AtomKind, MatchKind, MatchedPos, StringKind, TokenKind};
++use crate::parse::tree_sitter_parser as tsp;
++
++/// When to give up on the syntax and compare lines. The default is upstream's.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct Options {
++    /// The most bytes either text may have.
++    pub byte_limit: usize,
++    /// The most parse errors the two texts may have between them.
++    pub parse_error_limit: usize,
++    /// The most steps to take in the search for the best match. Time and memory
++    /// grow with it. Each part of the file that changed has its own count.
++    pub graph_limit: usize,
++    /// Leave comments out of the match and mark them [`Status::Ignored`].
++    /// A line diff takes no notice of this.
++    pub ignore_comments: bool,
++}
++
++impl Default for Options {
++    fn default() -> Self {
++        Self {
++            byte_limit: options::DEFAULT_BYTE_LIMIT,
++            parse_error_limit: options::DEFAULT_PARSE_ERROR_LIMIT,
++            graph_limit: options::DEFAULT_GRAPH_LIMIT,
++            ignore_comments: false,
++        }
++    }
++}
++
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Comparison {
++    pub method: Method,
++    /// Whether both texts have the same syntax, so that they differ in their
++    /// layout at most. Trailing commas that mean nothing and the indentation of
++    /// comments count as layout. Always false for a line diff.
++    pub same_syntax: bool,
++    /// The tokens of the old text, in order, then any ignored comments. A
++    /// trailing comma that means nothing and has no match is not here.
++    pub old: Vec<Token>,
++    /// The tokens of the new text, in the same order as `old`.
++    pub new: Vec<Token>,
++}
++
++/// How we compared the two texts.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Method {
++    /// The texts are equal, but for a newline at the end. There are no tokens.
++    Equal,
++    /// We matched the syntax trees.
++    Structural(Language),
++    /// We matched whole lines, then the words of the lines that changed.
++    Lines(Fallback),
++}
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum Language {
++    Python,
++    JavaScript,
++    Jsx,
++    TypeScript,
++    Tsx,
++}
++
++/// Why we compared lines.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Fallback {
++    /// Neither the path nor the contents name a language.
++    PlainText,
++    /// Upstream can parse this language, but our copy leaves its parser out.
++    UnsupportedLanguage(&'static str),
++    /// The larger text has this many bytes, which is over the limit.
++    TooLarge { bytes: usize },
++    /// The two texts have this many parse errors between them, which is over the limit.
++    ParseErrors {
++        language: Language,
++        count: usize,
++        first: Option<ParseError>,
++    },
++    /// The search for the best match took too many steps.
++    GraphLimit,
++}
++
++/// The first parse error in the new text or, if that has none, in the old one.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct ParseError {
++    pub in_old: bool,
++    /// Counts from 0.
++    pub line: u32,
++    /// In bytes, from 0.
++    pub column: usize,
++}
++
++/// Part of one line.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub struct Span {
++    /// Counts from 0.
++    pub line: u32,
++    /// In bytes from the start of the line.
++    pub start: u32,
++    /// The byte after the last one.
++    pub end: u32,
++}
++
++/// A token, or the part of it on one line if it covers more than one. In a line
++/// diff, a whole line that matches or one word of a line that does not.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Token {
++    pub span: Span,
++    pub kind: Kind,
++    pub status: Status,
++}
++
++/// What a token is, as in `Highlight` in upstream's JSON. All are `Normal` in a line diff.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub enum Kind {
++    Delimiter,
++    Normal,
++    String,
++    Type,
++    Comment,
++    Keyword,
++    TreeSitterError,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Status {
++    /// The token matches one on the other side.
++    Unchanged {
++        /// The whole token, with a span for each line.
++        whole: Vec<Span>,
++        /// The whole token on the other side.
++        other: Vec<Span>,
++    },
++    /// The token is only on this side.
++    New,
++    /// A word that is only on this side, inside a comment, string or line that changed.
++    NewWord,
++    /// A word that is on both sides, inside a comment, string or line that changed.
++    UnchangedPart { other: Vec<Span> },
++    /// The match left this token out. See [`Options::ignore_comments`].
++    Ignored,
++}
++
++/// Work out which tokens match between two versions of a file.
++///
++/// `path` need not exist: we only guess the language from it and the contents.
++/// For a file that someone created or deleted, the missing text is empty.
++///
++/// Upstream's functions call themselves for each level of nesting in the
++/// syntax, so a few thousand levels can overflow the stack of a thread, which
++/// ends the whole process.
++pub fn compare(path: &Path, old: &str, new: &str, options: &Options) -> Comparison {
++    // Upstream's `diff_file` does this before it calls `diff_file_content`.
++    let old = &*with_last_newline(old);
++    let new = &*with_last_newline(new);
++
++    // From here on this follows `diff_file_content` in upstream's main.rs. It
++    // differs in these ways only:
++    //
++    // - An empty new text means a deleted file, which upstream knows by its path.
++    // - We check for equal texts before we load the parser.
++    // - A language whose parser we leave out gets a line diff.
++    // - We have no `check_only`, and do not read DFT_DBG_KEEP_UNCHANGED.
++    if old == new {
++        return Comparison {
++            method: Method::Equal,
++            same_syntax: true,
++            old: vec![],
++            new: vec![],
++        };
++    }
++
++    let guess_src = if new.is_empty() { old } else { new };
++    let Some(guessed) = guess(path, guess_src, &[]) else {
++        return line_diff(old, new, Fallback::PlainText);
++    };
++    let Some(language) = supported(guessed) else {
++        let name = language_name(guessed);
++        return line_diff(old, new, Fallback::UnsupportedLanguage(name));
++    };
++    let config = tsp::from_language(guessed);
++    let diff_options = DiffOptions {
++        graph_limit: options.graph_limit,
++        byte_limit: options.byte_limit,
++        parse_error_limit: options.parse_error_limit,
++        ignore_comments: options.ignore_comments,
++    };
++
++    let (old_tree, new_tree) = match tsp::to_tree_with_limit(&diff_options, config, old, new) {
++        Ok(trees) => trees,
++        Err(tsp::ExceededByteLimit(bytes)) => {
++            return line_diff(old, new, Fallback::TooLarge { bytes });
++        }
++    };
++
++    let arena = Arena::new();
++    let (old_nodes, new_nodes) = match tsp::to_syntax_with_limit(
++        old,
++        new,
++        &old_tree,
++        &new_tree,
++        &arena,
++        config,
++        &diff_options,
++    ) {
++        Ok(nodes) => nodes,
++        Err(tsp::ExceededParseErrorLimit {
++            error_count,
++            first_error_pos,
++        }) => {
++            let reason = Fallback::ParseErrors {
++                language,
++                count: error_count,
++                first: first_error_pos.map(|(line, column, side)| ParseError {
++                    in_old: side == Side::Left,
++                    line: line.0,
++                    column,
++                }),
++            };
++            return line_diff(old, new, reason);
++        }
++    };
++
++    let mut change_map = ChangeMap::default();
++    for (old_section, new_section) in mark_unchanged(&old_nodes, &new_nodes, &mut change_map) {
++        syntax::init_next_prev(&old_section);
++        syntax::init_next_prev(&new_section);
++
++        let marked = mark_syntax(
++            old_section.first().copied(),
++            new_section.first().copied(),
++            &mut change_map,
++            diff_options.graph_limit,
++        );
++        if marked.is_err() {
++            return line_diff(old, new, Fallback::GraphLimit);
++        }
++    }
++
++    fix_all_sliders(guessed, &old_nodes, &mut change_map);
++    fix_all_sliders(guessed, &new_nodes, &mut change_map);
++
++    let mut old_positions = syntax::change_positions(&old_nodes, &change_map);
++    let mut new_positions = syntax::change_positions(&new_nodes, &change_map);
++    drop_dummy(&mut old_positions);
++    drop_dummy(&mut new_positions);
++
++    if options.ignore_comments {
++        old_positions.extend(tsp::comment_positions(&old_tree, old, config));
++        new_positions.extend(tsp::comment_positions(&new_tree, new, config));
++    }
++
++    Comparison {
++        method: Method::Structural(language),
++        // As upstream's `check_only` has it.
++        same_syntax: old_nodes == new_nodes,
++        old: tokens(old_positions),
++        new: tokens(new_positions),
++    }
++}
++
++/// The languages whose parsers we keep in `tree_sitter_parser.rs`.
++fn supported(language: guess_language::Language) -> Option<Language> {
++    match language {
++        guess_language::Language::Python => Some(Language::Python),
++        guess_language::Language::JavaScript => Some(Language::JavaScript),
++        guess_language::Language::JavascriptJsx => Some(Language::Jsx),
++        guess_language::Language::TypeScript => Some(Language::TypeScript),
++        guess_language::Language::TypeScriptTsx => Some(Language::Tsx),
++        _ => None,
++    }
++}
++
++fn with_last_newline(text: &str) -> Cow<'_, str> {
++    if text.is_empty() || text.ends_with('\n') {
++        Cow::Borrowed(text)
++    } else {
++        Cow::Owned(format!("{text}\n"))
++    }
++}
++
++fn line_diff(old: &str, new: &str, reason: Fallback) -> Comparison {
++    let (mut old_positions, mut new_positions) = line_parser::change_positions(old, new);
++    // If both texts start with an empty line, what looks like the dummy is that line.
++    if !(old.starts_with('\n') && new.starts_with('\n')) {
++        drop_dummy(&mut old_positions);
++        drop_dummy(&mut new_positions);
++    }
++
++    Comparison {
++        method: Method::Lines(reason),
++        same_syntax: false,
++        old: tokens(old_positions),
++        new: tokens(new_positions),
++    }
++}
++
++/// Where nothing matches, upstream puts an empty match at the top of both sides,
++/// for its display to line up on. Remove it, as it is not a token.
++fn drop_dummy(positions: &mut Vec<MatchedPos>) {
++    let top = SingleLineSpan {
++        line: 0.into(),
++        start_col: 0,
++        end_col: 0,
++    };
++    if let Some(MatchKind::UnchangedToken {
++        self_pos,
++        opposite_pos,
++        ..
++    }) = positions.first().map(|position| &position.kind)
++    {
++        if *self_pos == [top] && *opposite_pos == [top] {
++            positions.remove(0);
++        }
++    }
++}
++
++fn tokens(positions: Vec<MatchedPos>) -> Vec<Token> {
++    positions
++        .into_iter()
++        .map(|MatchedPos { kind, pos }| {
++            let (highlight, status) = match kind {
++                MatchKind::UnchangedToken {
++                    highlight,
++                    self_pos,
++                    opposite_pos,
++                } => {
++                    let whole = spans(self_pos);
++                    let other = spans(opposite_pos);
++                    (highlight, Status::Unchanged { whole, other })
++                }
++                MatchKind::Novel { highlight } => (highlight, Status::New),
++                MatchKind::NovelWord { highlight } => (highlight, Status::NewWord),
++                // Here self_pos is always the same as pos.
++                MatchKind::UnchangedPartOfNovelItem {
++                    highlight,
++                    opposite_pos,
++                    ..
++                } => {
++                    let other = spans(opposite_pos);
++                    (highlight, Status::UnchangedPart { other })
++                }
++                MatchKind::Ignored { highlight } => (highlight, Status::Ignored),
++            };
++            Token {
++                span: span(pos),
++                kind: token_kind(highlight),
++                status,
++            }
++        })
++        .collect()
++}
++
++fn spans(positions: Vec<SingleLineSpan>) -> Vec<Span> {
++    positions.into_iter().map(span).collect()
++}
++
++fn span(position: SingleLineSpan) -> Span {
++    Span {
++        line: position.line.0,
++        start: position.start_col,
++        end: position.end_col,
++    }
++}
++
++/// The same as `Highlight::from_match` in upstream's `display/json.rs`.
++fn token_kind(highlight: TokenKind) -> Kind {
++    match highlight {
++        TokenKind::Delimiter => Kind::Delimiter,
++        TokenKind::Atom(atom) => match atom {
++            AtomKind::String(StringKind::StringLiteral) => Kind::String,
++            AtomKind::String(StringKind::Text) => Kind::Normal,
++            AtomKind::Keyword => Kind::Keyword,
++            AtomKind::Comment => Kind::Comment,
++            AtomKind::Type => Kind::Type,
++            AtomKind::Normal => Kind::Normal,
++            AtomKind::CanIgnore => Kind::Normal,
++            AtomKind::TreeSitterError => Kind::TreeSitterError,
++        },
++    }
++}

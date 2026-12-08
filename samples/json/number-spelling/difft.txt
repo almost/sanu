@@ -1,0 +1,12 @@
+language: JSON
+status: changed
+old 0:6-9 normal "1.0"
+old 0:16-19 normal "1e2"
+old 0:26-30 normal "0.10"
+old 0:37-39 normal "-0"
+old 0:56-61 normal "2.5E3"
+new 1:7-8 normal "1"
+new 2:7-10 normal "100"
+new 3:7-10 normal "0.1"
+new 4:7-8 normal "0"
+new 6:7-12 normal "2.5e3"

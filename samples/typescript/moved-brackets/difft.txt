@@ -1,0 +1,5 @@
+language: TypeScript
+status: changed
+old 1:73-74 normal "1"
+new 7:12-13 normal "2"
+new 7:26-27 normal ","

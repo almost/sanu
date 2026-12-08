@@ -1,0 +1,4 @@
+language: JavaScript
+status: changed
+old 1:33-38 string "'old'"
+new 1:33-38 string "'new'"

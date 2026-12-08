@@ -1,0 +1,476 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sanu <sanu@localhost>
+Date: Fri, 4 Dec 2026 09:47:59 +0000
+Subject: [PATCH] =?UTF-8?q?Keep=20only=20the=20parsers=20=C5=A0an=C3=BB=20?=
+ =?UTF-8?q?uses?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Put `#[cfg(any())]`, which is never true, on every parser we do not use, and
+add an arm that catches the languages they were for. We keep Python,
+JavaScript, TypeScript, JSON, TOML, Rust, CSS, Go, PHP, Ruby, C, C++, Java, C#,
+Swift and Kotlin. JSX and TSX come with the
+parsers we keep. lib.rs gains a `Language` value for each new one, and
+re-exports `tree_sitter` and `tree_sitter_toml_ng`, which TOML's reader uses.
+
+Each parser is a large crate or a folder of C to build and to check the licence
+of, and we use only these. lib.rs sends every other language to the line diff,
+so nothing reaches the new arm. No parser we keep has sub-languages: only HTML
+has them. This patch only adds lines, except that it leaves the attribute off
+the parsers we keep. When upstream adds a parser, it needs the same attribute.
+When upstream drops one, drop its attribute too.
+
+diff --git a/Cargo.toml b/Cargo.toml
+index edbdc1821d5d7610dc740455ca38868a2715209b..4e825759c9b8241b8ba196fd5df231347153fa82 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -29,7 +29,20 @@ streaming-iterator = "=0.1.9"
+ strsim = "=0.11.1"
+ strum = { version = "=0.28.0", features = ["derive"] }
+ tree-sitter = "=0.26.10"
++tree-sitter-c = "=0.24.1"
++tree-sitter-c-sharp = "=0.23.1"
++tree-sitter-cpp = "=0.23.4"
++tree-sitter-css = "=0.25.0"
++tree-sitter-go = "=0.25.0"
++tree-sitter-java-orchard = "=0.5.9"
+ tree-sitter-javascript = "=0.25.0"
++tree-sitter-json = "=0.24.8"
++tree-sitter-kotlin-sg = "=0.4.1"
++tree-sitter-php = "=0.24.2"
+ tree-sitter-python = "=0.25.0"
++tree-sitter-ruby = "=0.23.1"
++tree-sitter-rust-orchard = "=0.16.6"
++tree-sitter-swift = "=0.7.1"
++tree-sitter-toml-ng = "=0.7.0"
+ tree-sitter-typescript = "=0.23.2"
+ typed-arena = "=2.0.2"
+diff --git a/src/lib.rs b/src/lib.rs
+index e89b9aa546547ad7a0d7a555bff01f77f980b974..389995b4260a3ecc0c49dd57eb99ceed7aec9906 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -43,6 +43,11 @@ mod options {
+ #[macro_use]
+ extern crate log;
+ 
++// The readers of some languages work on the same trees, so they use these
++// versions and not ones of their own.
++pub use tree_sitter;
++pub use tree_sitter_toml_ng;
++
+ use std::borrow::Cow;
+ use std::path::Path;
+ 
+@@ -117,6 +122,19 @@ pub enum Language {
+     Jsx,
+     TypeScript,
+     Tsx,
++    Json,
++    Toml,
++    Rust,
++    Css,
++    Go,
++    Php,
++    Ruby,
++    C,
++    Cpp,
++    Java,
++    CSharp,
++    Swift,
++    Kotlin,
+ }
+ 
+ /// Why we compared lines.
+@@ -325,6 +343,19 @@ fn supported(language: guess_language::Language) -> Option<Language> {
+         guess_language::Language::JavascriptJsx => Some(Language::Jsx),
+         guess_language::Language::TypeScript => Some(Language::TypeScript),
+         guess_language::Language::TypeScriptTsx => Some(Language::Tsx),
++        guess_language::Language::Json => Some(Language::Json),
++        guess_language::Language::Toml => Some(Language::Toml),
++        guess_language::Language::Rust => Some(Language::Rust),
++        guess_language::Language::Css => Some(Language::Css),
++        guess_language::Language::Go => Some(Language::Go),
++        guess_language::Language::Php => Some(Language::Php),
++        guess_language::Language::Ruby => Some(Language::Ruby),
++        guess_language::Language::C => Some(Language::C),
++        guess_language::Language::CPlusPlus => Some(Language::Cpp),
++        guess_language::Language::Java => Some(Language::Java),
++        guess_language::Language::CSharp => Some(Language::CSharp),
++        guess_language::Language::Swift => Some(Language::Swift),
++        guess_language::Language::Kotlin => Some(Language::Kotlin),
+         _ => None,
+     }
+ }
+diff --git a/src/parse/tree_sitter_parser.rs b/src/parse/tree_sitter_parser.rs
+index 6b601a874e6ba69622ca5129779bd7ebc8591f69..c1fffbba455577208cc1ec262e7ed3afff2b728f 100644
+--- a/src/parse/tree_sitter_parser.rs
++++ b/src/parse/tree_sitter_parser.rs
+@@ -85,6 +85,7 @@ pub(crate) struct TreeSitterConfig {
+ // TODO: define a proper type instead of an alias.
+ type TreeSitterNodeName = &'static str;
+ 
++#[cfg(any())]
+ extern "C" {
+     fn tree_sitter_janet_simple() -> ts::Language;
+     fn tree_sitter_latex() -> ts::Language;
+@@ -119,6 +120,7 @@ pub(crate) fn from_language(language: guess::Language) -> &'static TreeSitterCon
+ fn build_config(language: guess::Language) -> TreeSitterConfig {
+     use guess::Language::*;
+     match language {
++        #[cfg(any())]
+         Ada => {
+             let language_fn = tree_sitter_ada::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -137,6 +139,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Apex => {
+             let language_fn = tree_sitter_sfapex::apex::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -164,6 +167,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Asm => {
+             let language_fn = tree_sitter_asm::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -178,6 +182,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Bash => {
+             let language_fn = tree_sitter_bash::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -226,6 +231,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Clojure => {
+             let language_fn = tree_sitter_clojure_orchard::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -245,6 +251,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         CMake => {
+             let language_fn = tree_sitter_cmake::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -261,6 +268,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         CommonLisp => {
+             let language_fn = tree_sitter_commonlisp::LANGUAGE_COMMONLISP;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -323,6 +331,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Dart => {
+             let language_fn = tree_sitter_dart_orchard::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -339,6 +348,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         DeviceTree => {
+             let language_fn = tree_sitter_devicetree::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -357,6 +367,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Dockerfile => {
+             let language_fn = tree_sitter_containerfile::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -385,6 +396,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Elixir => {
+             let language_fn = tree_sitter_elixir::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -407,6 +419,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Elm => {
+             let language_fn = tree_sitter_elm::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -421,6 +434,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         EmacsLisp => {
+             let language_fn = tree_sitter_elisp::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -437,6 +451,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Erlang => {
+             let language_fn = tree_sitter_erlang::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -451,6 +466,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Fish => {
+             let language = tree_sitter_fish::language();
+             let highlight_query =
+@@ -467,6 +483,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Fortran => {
+             let language_fn = tree_sitter_fortran::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -480,6 +497,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Gleam => {
+             let language_fn = tree_sitter_gleam::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -515,6 +533,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Haskell => {
+             let language_fn = tree_sitter_haskell::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -528,6 +547,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Hcl => {
+             let language_fn = tree_sitter_hcl::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -551,6 +571,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Html => {
+             let language_fn = tree_sitter_html::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -586,6 +607,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 ],
+             }
+         }
++        #[cfg(any())]
+         Janet => {
+             let language = unsafe { tree_sitter_janet_simple() };
+             TreeSitterConfig {
+@@ -692,6 +714,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Julia => {
+             let language_fn = tree_sitter_julia::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -743,6 +766,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         LaTeX => {
+             let language = unsafe { tree_sitter_latex() };
+             TreeSitterConfig {
+@@ -758,6 +782,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Lua => {
+             let language_fn = tree_sitter_lua::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -777,6 +802,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Make => {
+             let language_fn = tree_sitter_make::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -795,6 +821,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 }],
+             }
+         }
++        #[cfg(any())]
+         Newick => {
+             let language_fn = tree_sitter_newick::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -812,6 +839,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Nix => {
+             let language_fn = tree_sitter_nix::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -830,6 +858,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         ObjC => {
+             let language_fn = tree_sitter_objc::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -850,6 +879,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         OCaml => {
+             let language_fn = tree_sitter_ocaml::LANGUAGE_OCAML;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -863,6 +893,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         OCamlInterface => {
+             let language_fn = tree_sitter_ocaml::LANGUAGE_OCAML_INTERFACE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -876,6 +907,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Pascal => {
+             let language_fn = tree_sitter_pascal::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -893,6 +925,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Perl => {
+             let language_fn = ts_parser_perl::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -931,6 +964,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Proto => {
+             let language_fn = tree_sitter_proto::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -969,6 +1003,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Qml => {
+             let language_fn = tree_sitter_qmljs::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -986,6 +1021,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         R => {
+             let language_fn = tree_sitter_r::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -999,6 +1035,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Racket => {
+             let language_fn = tree_sitter_racket::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -1068,6 +1105,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Scala => {
+             let language_fn = tree_sitter_scala::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -1094,6 +1132,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Scheme => {
+             let language_fn = tree_sitter_scheme::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -1107,6 +1146,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Solidity => {
+             let language_fn = tree_sitter_solidity::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -1122,6 +1162,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Sql => {
+             let language_fn = tree_sitter_sequel::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -1209,6 +1250,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Xml => {
+             let language_fn = tree_sitter_xml::LANGUAGE_XML;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -1226,6 +1268,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Yaml => {
+             let language_fn = tree_sitter_yaml::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -1247,6 +1290,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Vhdl => {
+             let language_fn = tree_sitter_vhdl::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -1261,6 +1305,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        #[cfg(any())]
+         Zig => {
+             let language_fn = tree_sitter_zig::LANGUAGE;
+             let language = tree_sitter::Language::new(language_fn);
+@@ -1277,6 +1322,7 @@ fn build_config(language: guess::Language) -> TreeSitterConfig {
+                 sub_languages: vec![],
+             }
+         }
++        _ => unreachable!("this copy has no parser for {language:?}"),
+     }
+ }
+ 

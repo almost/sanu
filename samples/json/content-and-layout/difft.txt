@@ -1,0 +1,6 @@
+language: JSON
+status: changed
+old 0:59-61 normal "12"
+new 2:25-26 normal ","
+new 2:27-34 string ""steel""
+new 3:16-18 normal "14"

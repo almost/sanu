@@ -1,0 +1,8 @@
+language: Ruby
+status: changed
+new 0:17-18 normal ","
+new 0:19-27 normal "customer"
+new 1:30-31 normal ","
+new 1:32-40 string "customer"
+new 1:40-41 normal ":"
+new 1:42-50 normal "customer"

@@ -1,0 +1,18 @@
+language: C++
+status: changed
+old 15:62-63 string """
+old 15:63-71 string "standard"
+old 15:71-72 string " "
+old 15:72-80 string "delivery"
+old 15:80-81 string """
+new 12:82-83 keyword "*"
+new 12:84-85 normal "2"
+new 15:8-13 normal "sent_"
+new 15:14-16 keyword "+="
+new 15:17-18 normal "1"
+new 15:18-19 normal ";"
+new 16:62-63 string """
+new 16:63-71 string "priority"
+new 16:71-72 string " "
+new 16:72-80 string "delivery"
+new 16:80-81 string """

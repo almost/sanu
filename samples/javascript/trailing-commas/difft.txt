@@ -1,0 +1,4 @@
+language: JavaScript
+status: changed
+new 6:21-22 normal ","
+new 6:23-24 normal ","

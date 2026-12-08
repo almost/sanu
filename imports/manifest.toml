@@ -1,0 +1,1843 @@
+# Every project we copy into vendor/ and every crate we depend on directly.
+# bin/vendor reads this file and changes only `commit` and `version` in it.
+# It refuses any field not described here.
+#
+# A project we copy:
+#
+#   [[vendored]]
+#   name = "example"                  the folder in vendor/ and imports/
+#   repo = "https://host/example"     anything `git fetch` accepts
+#   commit = "40 hex digits"          always in full, never a tag or a branch
+#   version = "1.2.0"                 optional: upstream's name for that commit
+#   licence = "MIT"                   SPDX expression for all the code we take
+#   licence_files = [                 every licence, notice and authors file in `paths`,
+#     { path = "LICENSE", licence = "MIT" },         with the SPDX licence of each
+#     { path = "src/old/COPYING", licence = "ISC" }, for code under another licence
+#   ]
+#   paths = ["LICENSE", "src/old"]    files and folders to take ("." takes everything)
+#   watch = ["Cargo.toml"]            optional: files or folders, taken or not, whose
+#                                     changes `bin/vendor update` should show
+#   after_update = ["cargo test"]     optional: commands it should tell you to run
+#   why = "What we use it for."
+#
+# All paths start at the top of the upstream repository. Put each [[vendored]]
+# field on a line of its own, so that bin/vendor can rewrite it.
+#
+# Our changes to a project are imports/<name>/NNNN-*.patch, one commit each. The
+# commit message must say what the patch changes and, below the first line, why.
+# Make them with `bin/vendor edit <name>`.
+#
+# A crate that one of our Cargo.toml files names (bin/vendor checks only the form
+# of these entries, and bin/licences compares them with what Cargo says):
+#
+#   [[crate]]
+#   name = "example"
+#   version = "1.2.0"                 exact, with no operator such as ^ or =
+#   licence = "MIT OR Apache-2.0"
+#   why = "What we use it for."
+#
+# For a crate taken from git, give `repo` and a full `commit` in place of `version`.
+#
+# A licence text that the crate's or project's own licence does not cover, or that
+# bin/licences cannot find by itself. It puts the text in THIRD-PARTY-NOTICES.txt and
+# counts the licence when it says what a release needs:
+#
+#   [[notice]]
+#   for = "example 1.2.0"             a crate, direct or not, with its version, or the
+#                                     name of a vendored project
+#   what = "The tables in src/x.rs."  the code under this licence, and how we know
+#   licence = "ISC"
+#   file = "src/x/LICENSE"            the text, if the crate or the copy in vendor/ has it.
+#                                     If not, give both of these:
+#   text = "licences/x.txt"           our copy of it, word for word
+#   source = "https://host/x/LICENSE" where we took it from, at an exact commit
+#   in_doubt = "GPL-3.0-only"         optional: the licence that the code may really be
+#                                     under, when there is reason to doubt `licence`
+#
+# When a crate changes version, read its new sources before you change `for`.
+
+[[vendored]]
+name = "difftastic"
+repo = "https://github.com/Wilfred/difftastic"
+commit = "6201bc988aba1f5fc49cd0799461fba2aed5e0cf"
+version = "0.72.0"
+licence = "MIT"
+licence_files = [{ path = "LICENSE", licence = "MIT" }]
+paths = [
+  "LICENSE",
+  "src/constants.rs",
+  "src/diff",
+  "src/hash.rs",
+  "src/line_parser.rs",
+  "src/lines.rs",
+  "src/parse",
+  "src/words.rs",
+  "vendored_parsers/highlights/c-sharp.scm",
+]
+watch = ["Cargo.lock", "Cargo.toml", "src/main.rs", "src/options.rs"]
+after_update = ["cargo update --workspace", "bin/parity", "cargo test --locked", "bin/licences check"]
+why = "Parses two versions of a file and works out which tokens match and which are new."
+
+[[vendored]]
+name = "csharpier-tests"
+repo = "https://github.com/belav/csharpier"
+commit = "611c9381ccefc41df48949f128cbdc3a541384f6"
+version = "1.4.2"
+licence = "MIT"
+licence_files = [{ path = "LICENSE", licence = "MIT" }]
+paths = ["LICENSE", "Src/CSharpier.Tests/FormattingTests/TestFiles/cs"]
+watch = ["Src/CSharpier.Tests/FormattingTests/BaseTest.cs"]
+after_update = ["cargo test -p sanu-format --test reference -- --nocapture"]
+why = "CSharpier's own C# formatting fixtures: crates/format/tests/csharp/reference points at them, and the test set for our C# formatter."
+
+[[vendored]]
+name = "rustfmt-tests"
+repo = "https://github.com/rust-lang/rust"
+commit = "20ddd01716a87c0fcf06ae4752d85a4abc15bcdf"
+version = "1.100.1"
+licence = "MIT OR Apache-2.0"
+licence_files = [
+  { path = "COPYRIGHT", licence = "MIT OR Apache-2.0" },
+  { path = "LICENSE-APACHE", licence = "Apache-2.0" },
+  { path = "LICENSE-MIT", licence = "MIT" },
+  { path = "src/tools/rustfmt/LICENSE-APACHE", licence = "Apache-2.0" },
+  { path = "src/tools/rustfmt/LICENSE-MIT", licence = "MIT" },
+]
+paths = [
+  "COPYRIGHT",
+  "LICENSE-APACHE",
+  "LICENSE-MIT",
+  "src/tools/rustfmt/LICENSE-APACHE",
+  "src/tools/rustfmt/LICENSE-MIT",
+  "src/tools/rustfmt/tests/source/6639-non-idempotent-block-doc-comments/inner-block-doc-comment.rs",
+  "src/tools/rustfmt/tests/source/6639-non-idempotent-block-doc-comments/naive-outer-block-comment.rs",
+  "src/tools/rustfmt/tests/source/6639-non-idempotent-block-doc-comments/outer-block-doc-comment.rs",
+  "src/tools/rustfmt/tests/source/6639-non-idempotent-block-doc-comments/rustc-sample-1.rs",
+  "src/tools/rustfmt/tests/source/6639-non-idempotent-block-doc-comments/rustc-sample-2.rs",
+  "src/tools/rustfmt/tests/source/array_comment.rs",
+  "src/tools/rustfmt/tests/source/assignment.rs",
+  "src/tools/rustfmt/tests/source/associated-types-bounds-wrapping.rs",
+  "src/tools/rustfmt/tests/source/associated_type_bounds.rs",
+  "src/tools/rustfmt/tests/source/big-impl-block.rs",
+  "src/tools/rustfmt/tests/source/binary-expr.rs",
+  "src/tools/rustfmt/tests/source/break-and-continue.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/arch/aarch64.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/arch/arm.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/arch/mips.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/arch/mips64.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/arch/powerpc.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/arch/powerpc64.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/arch/x86.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/bit.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/cache.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/error_macros.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/mod.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/aarch64.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/freebsd/aarch64.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/freebsd/arm.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/freebsd/auxvec.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/freebsd/mod.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/freebsd/powerpc.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/linux/aarch64.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/linux/arm.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/linux/auxvec.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/linux/cpuinfo.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/linux/mips.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/linux/mod.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/linux/powerpc.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/other.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/detect/os/x86.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/lib.rs",
+  "src/tools/rustfmt/tests/source/cfg_if/mod.rs",
+  "src/tools/rustfmt/tests/source/cfg_mod/bar.rs",
+  "src/tools/rustfmt/tests/source/cfg_mod/dir/dir1/dir2/wasm32.rs",
+  "src/tools/rustfmt/tests/source/cfg_mod/dir/dir1/dir3/wasm32.rs",
+  "src/tools/rustfmt/tests/source/cfg_mod/foo.rs",
+  "src/tools/rustfmt/tests/source/cfg_mod/mod.rs",
+  "src/tools/rustfmt/tests/source/cfg_mod/other.rs",
+  "src/tools/rustfmt/tests/source/cfg_mod/wasm32.rs",
+  "src/tools/rustfmt/tests/source/cfg_select/format_me_please_1.rs",
+  "src/tools/rustfmt/tests/source/cfg_select/format_me_please_2.rs",
+  "src/tools/rustfmt/tests/source/cfg_select/format_me_please_3.rs",
+  "src/tools/rustfmt/tests/source/cfg_select/format_me_please_4.rs",
+  "src/tools/rustfmt/tests/source/cfg_select/lib.rs",
+  "src/tools/rustfmt/tests/source/cfg_select/lib2.rs",
+  "src/tools/rustfmt/tests/source/chains_with_comment.rs",
+  "src/tools/rustfmt/tests/source/closure-block-inside-macro.rs",
+  "src/tools/rustfmt/tests/source/closure-block-labels.rs",
+  "src/tools/rustfmt/tests/source/comment4.rs",
+  "src/tools/rustfmt/tests/source/comments_unicode.rs",
+  "src/tools/rustfmt/tests/source/const-block-items.rs",
+  "src/tools/rustfmt/tests/source/const_generics.rs",
+  "src/tools/rustfmt/tests/source/control-brace-style-always-same-line.rs",
+  "src/tools/rustfmt/tests/source/default-field-values.rs",
+  "src/tools/rustfmt/tests/source/dyn_trait.rs",
+  "src/tools/rustfmt/tests/source/else-if-brace-style-always-same-line.rs",
+  "src/tools/rustfmt/tests/source/empty_file.rs",
+  "src/tools/rustfmt/tests/source/existential_type.rs",
+  "src/tools/rustfmt/tests/source/expr-block.rs",
+  "src/tools/rustfmt/tests/source/fn-custom-2.rs",
+  "src/tools/rustfmt/tests/source/fn-custom-3.rs",
+  "src/tools/rustfmt/tests/source/fn-custom-4.rs",
+  "src/tools/rustfmt/tests/source/fn-param-attributes.rs",
+  "src/tools/rustfmt/tests/source/frontmatter_compact.rs",
+  "src/tools/rustfmt/tests/source/frontmatter_escaped.rs",
+  "src/tools/rustfmt/tests/source/frontmatter_spaced.rs",
+  "src/tools/rustfmt/tests/source/gca.rs",
+  "src/tools/rustfmt/tests/source/generic_static.rs",
+  "src/tools/rustfmt/tests/source/if_while_or_patterns.rs",
+  "src/tools/rustfmt/tests/source/immovable_coroutines.rs",
+  "src/tools/rustfmt/tests/source/impl-restriction.rs",
+  "src/tools/rustfmt/tests/source/imports/imports-impl-only-use.rs",
+  "src/tools/rustfmt/tests/source/imports/imports-reorder-lines-and-items.rs",
+  "src/tools/rustfmt/tests/source/imports/imports-reorder-lines.rs",
+  "src/tools/rustfmt/tests/source/imports/imports_block_indent.rs",
+  "src/tools/rustfmt/tests/source/imports/imports_granularity_default-with-dups.rs",
+  "src/tools/rustfmt/tests/source/issue-1049.rs",
+  "src/tools/rustfmt/tests/source/issue-1111.rs",
+  "src/tools/rustfmt/tests/source/issue-1158.rs",
+  "src/tools/rustfmt/tests/source/issue-1192.rs",
+  "src/tools/rustfmt/tests/source/issue-1211.rs",
+  "src/tools/rustfmt/tests/source/issue-1239.rs",
+  "src/tools/rustfmt/tests/source/issue-1366.rs",
+  "src/tools/rustfmt/tests/source/issue-1468.rs",
+  "src/tools/rustfmt/tests/source/issue-1693.rs",
+  "src/tools/rustfmt/tests/source/issue-1800.rs",
+  "src/tools/rustfmt/tests/source/issue-2025.rs",
+  "src/tools/rustfmt/tests/source/issue-2111.rs",
+  "src/tools/rustfmt/tests/source/issue-2164.rs",
+  "src/tools/rustfmt/tests/source/issue-2256.rs",
+  "src/tools/rustfmt/tests/source/issue-2445.rs",
+  "src/tools/rustfmt/tests/source/issue-2446.rs",
+  "src/tools/rustfmt/tests/source/issue-2479.rs",
+  "src/tools/rustfmt/tests/source/issue-2482/b.rs",
+  "src/tools/rustfmt/tests/source/issue-2482/c.rs",
+  "src/tools/rustfmt/tests/source/issue-2582.rs",
+  "src/tools/rustfmt/tests/source/issue-2641.rs",
+  "src/tools/rustfmt/tests/source/issue-2761.rs",
+  "src/tools/rustfmt/tests/source/issue-2781.rs",
+  "src/tools/rustfmt/tests/source/issue-2896.rs",
+  "src/tools/rustfmt/tests/source/issue-2916.rs",
+  "src/tools/rustfmt/tests/source/issue-2936.rs",
+  "src/tools/rustfmt/tests/source/issue-2973.rs",
+  "src/tools/rustfmt/tests/source/issue-2977/impl.rs",
+  "src/tools/rustfmt/tests/source/issue-2977/trait.rs",
+  "src/tools/rustfmt/tests/source/issue-2995.rs",
+  "src/tools/rustfmt/tests/source/issue-3029.rs",
+  "src/tools/rustfmt/tests/source/issue-3038.rs",
+  "src/tools/rustfmt/tests/source/issue-3131.rs",
+  "src/tools/rustfmt/tests/source/issue-3194.rs",
+  "src/tools/rustfmt/tests/source/issue-3198.rs",
+  "src/tools/rustfmt/tests/source/issue-3217.rs",
+  "src/tools/rustfmt/tests/source/issue-3234.rs",
+  "src/tools/rustfmt/tests/source/issue-3253/bar.rs",
+  "src/tools/rustfmt/tests/source/issue-3253/foo.rs",
+  "src/tools/rustfmt/tests/source/issue-3253/lib.rs",
+  "src/tools/rustfmt/tests/source/issue-3253/paths/bar_foo.rs",
+  "src/tools/rustfmt/tests/source/issue-3253/paths/excluded.rs",
+  "src/tools/rustfmt/tests/source/issue-3253/paths/foo_bar.rs",
+  "src/tools/rustfmt/tests/source/issue-3423.rs",
+  "src/tools/rustfmt/tests/source/issue-3434/lib.rs",
+  "src/tools/rustfmt/tests/source/issue-3434/no_entry.rs",
+  "src/tools/rustfmt/tests/source/issue-3434/not_skip_macro.rs",
+  "src/tools/rustfmt/tests/source/issue-3465.rs",
+  "src/tools/rustfmt/tests/source/issue-3508.rs",
+  "src/tools/rustfmt/tests/source/issue-3532.rs",
+  "src/tools/rustfmt/tests/source/issue-3639.rs",
+  "src/tools/rustfmt/tests/source/issue-3651.rs",
+  "src/tools/rustfmt/tests/source/issue-3665/lib.rs",
+  "src/tools/rustfmt/tests/source/issue-3665/not_skip_attribute.rs",
+  "src/tools/rustfmt/tests/source/issue-3665/sub_mod.rs",
+  "src/tools/rustfmt/tests/source/issue-3672.rs",
+  "src/tools/rustfmt/tests/source/issue-3675.rs",
+  "src/tools/rustfmt/tests/source/issue-3740.rs",
+  "src/tools/rustfmt/tests/source/issue-3779/ice.rs",
+  "src/tools/rustfmt/tests/source/issue-3786.rs",
+  "src/tools/rustfmt/tests/source/issue-3840/version-one_soft-tabs.rs",
+  "src/tools/rustfmt/tests/source/issue-3984.rs",
+  "src/tools/rustfmt/tests/source/issue-4018.rs",
+  "src/tools/rustfmt/tests/source/issue-4120.rs",
+  "src/tools/rustfmt/tests/source/issue-4243.rs",
+  "src/tools/rustfmt/tests/source/issue-4244.rs",
+  "src/tools/rustfmt/tests/source/issue-4245.rs",
+  "src/tools/rustfmt/tests/source/issue-4312.rs",
+  "src/tools/rustfmt/tests/source/issue-4382.rs",
+  "src/tools/rustfmt/tests/source/issue-4398.rs",
+  "src/tools/rustfmt/tests/source/issue-4427.rs",
+  "src/tools/rustfmt/tests/source/issue-4577.rs",
+  "src/tools/rustfmt/tests/source/issue-4603.rs",
+  "src/tools/rustfmt/tests/source/issue-4615/minimum_example.rs",
+  "src/tools/rustfmt/tests/source/issue-4643.rs",
+  "src/tools/rustfmt/tests/source/issue-4646.rs",
+  "src/tools/rustfmt/tests/source/issue-4656/format_me_please.rs",
+  "src/tools/rustfmt/tests/source/issue-4656/lib.rs",
+  "src/tools/rustfmt/tests/source/issue-4656/lib2.rs",
+  "src/tools/rustfmt/tests/source/issue-4808.rs",
+  "src/tools/rustfmt/tests/source/issue-4816/lib.rs",
+  "src/tools/rustfmt/tests/source/issue-4984/minimum_example.rs",
+  "src/tools/rustfmt/tests/source/issue-4984/multi_line_derive.rs",
+  "src/tools/rustfmt/tests/source/issue-4984/multiple_comments_within.rs",
+  "src/tools/rustfmt/tests/source/issue-5011.rs",
+  "src/tools/rustfmt/tests/source/issue-5042/multi-line_comment_with_trailing_comma.rs",
+  "src/tools/rustfmt/tests/source/issue-5042/multi-line_comment_without_trailing_comma.rs",
+  "src/tools/rustfmt/tests/source/issue-5042/single-line_comment_with_trailing_comma.rs",
+  "src/tools/rustfmt/tests/source/issue-5042/single-line_comment_without_trailing_comma.rs",
+  "src/tools/rustfmt/tests/source/issue-510.rs",
+  "src/tools/rustfmt/tests/source/issue-5791.rs",
+  "src/tools/rustfmt/tests/source/issue-5852/default.rs",
+  "src/tools/rustfmt/tests/source/issue-5852/issue_example.rs",
+  "src/tools/rustfmt/tests/source/issue-5935.rs",
+  "src/tools/rustfmt/tests/source/issue-6059/repro.rs",
+  "src/tools/rustfmt/tests/source/issue-6561/variadic.rs",
+  "src/tools/rustfmt/tests/source/issue-6607/fn-type.rs",
+  "src/tools/rustfmt/tests/source/issue-6788.rs",
+  "src/tools/rustfmt/tests/source/issue-6985.rs",
+  "src/tools/rustfmt/tests/source/issue-7011.rs",
+  "src/tools/rustfmt/tests/source/issue-7056.rs",
+  "src/tools/rustfmt/tests/source/issue-811.rs",
+  "src/tools/rustfmt/tests/source/issue-850.rs",
+  "src/tools/rustfmt/tests/source/issue-855.rs",
+  "src/tools/rustfmt/tests/source/issue-913.rs",
+  "src/tools/rustfmt/tests/source/issue-945.rs",
+  "src/tools/rustfmt/tests/source/issue_3245.rs",
+  "src/tools/rustfmt/tests/source/issue_3561.rs",
+  "src/tools/rustfmt/tests/source/issue_3839.rs",
+  "src/tools/rustfmt/tests/source/issue_3844.rs",
+  "src/tools/rustfmt/tests/source/issue_3853.rs",
+  "src/tools/rustfmt/tests/source/issue_3868.rs",
+  "src/tools/rustfmt/tests/source/issue_4032.rs",
+  "src/tools/rustfmt/tests/source/issue_4037.rs",
+  "src/tools/rustfmt/tests/source/issue_4086.rs",
+  "src/tools/rustfmt/tests/source/issue_4257.rs",
+  "src/tools/rustfmt/tests/source/issue_4322.rs",
+  "src/tools/rustfmt/tests/source/issue_4374.rs",
+  "src/tools/rustfmt/tests/source/issue_4475.rs",
+  "src/tools/rustfmt/tests/source/issue_4528.rs",
+  "src/tools/rustfmt/tests/source/issue_4636.rs",
+  "src/tools/rustfmt/tests/source/issue_4675.rs",
+  "src/tools/rustfmt/tests/source/issue_4823.rs",
+  "src/tools/rustfmt/tests/source/issue_4854.rs",
+  "src/tools/rustfmt/tests/source/issue_4911.rs",
+  "src/tools/rustfmt/tests/source/issue_4943.rs",
+  "src/tools/rustfmt/tests/source/issue_4954.rs",
+  "src/tools/rustfmt/tests/source/issue_4963.rs",
+  "src/tools/rustfmt/tests/source/issue_5086.rs",
+  "src/tools/rustfmt/tests/source/issue_5686.rs",
+  "src/tools/rustfmt/tests/source/issue_5721.rs",
+  "src/tools/rustfmt/tests/source/issue_5730.rs",
+  "src/tools/rustfmt/tests/source/issue_5735.rs",
+  "src/tools/rustfmt/tests/source/issue_5739.rs",
+  "src/tools/rustfmt/tests/source/issue_5882.rs",
+  "src/tools/rustfmt/tests/source/issue_6209.rs",
+  "src/tools/rustfmt/tests/source/issue_6558.rs",
+  "src/tools/rustfmt/tests/source/issue_7036.rs",
+  "src/tools/rustfmt/tests/source/item-brace-style-same-line-where.rs",
+  "src/tools/rustfmt/tests/source/label_break.rs",
+  "src/tools/rustfmt/tests/source/large-block.rs",
+  "src/tools/rustfmt/tests/source/large_vec.rs",
+  "src/tools/rustfmt/tests/source/lazy_staic_before_2027.rs",
+  "src/tools/rustfmt/tests/source/long_field_access.rs",
+  "src/tools/rustfmt/tests/source/loop.rs",
+  "src/tools/rustfmt/tests/source/macro_not_expr.rs",
+  "src/tools/rustfmt/tests/source/macros/rewrite-const-item.rs",
+  "src/tools/rustfmt/tests/source/markdown-comment.rs",
+  "src/tools/rustfmt/tests/source/match-flattening.rs",
+  "src/tools/rustfmt/tests/source/mod-1.rs",
+  "src/tools/rustfmt/tests/source/mod-2.rs",
+  "src/tools/rustfmt/tests/source/mut-restriction.rs",
+  "src/tools/rustfmt/tests/source/mut_ref.rs",
+  "src/tools/rustfmt/tests/source/negative-impl.rs",
+  "src/tools/rustfmt/tests/source/nested-if-else.rs",
+  "src/tools/rustfmt/tests/source/nested_skipped/mod.rs",
+  "src/tools/rustfmt/tests/source/nestedmod/mod.rs",
+  "src/tools/rustfmt/tests/source/nestedmod/mod2a.rs",
+  "src/tools/rustfmt/tests/source/nestedmod/mod2b.rs",
+  "src/tools/rustfmt/tests/source/nestedmod/mod2c.rs",
+  "src/tools/rustfmt/tests/source/nestedmod/mymod1/mod3a.rs",
+  "src/tools/rustfmt/tests/source/nestedmod/submod2/a.rs",
+  "src/tools/rustfmt/tests/source/nestedmod/submod2/mod.rs",
+  "src/tools/rustfmt/tests/source/no_arg_with_comment.rs",
+  "src/tools/rustfmt/tests/source/no_new_line_beginning.rs",
+  "src/tools/rustfmt/tests/source/non-lifetime-binders.rs",
+  "src/tools/rustfmt/tests/source/other.rs",
+  "src/tools/rustfmt/tests/source/paren.rs",
+  "src/tools/rustfmt/tests/source/path_clarity/foo/bar.rs",
+  "src/tools/rustfmt/tests/source/pin_sugar.rs",
+  "src/tools/rustfmt/tests/source/postfix-match/pf-match.rs",
+  "src/tools/rustfmt/tests/source/precise-capturing.rs",
+  "src/tools/rustfmt/tests/source/pub-restricted.rs",
+  "src/tools/rustfmt/tests/source/remove_blank_lines.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/A2/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/ABCD/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/ZYXW/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/ZYXW_/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/ZY_XW/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/Z_YXW/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/_ZYXW/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/_abcd/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/a1/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/abcde/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/u128/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/u16/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/u256/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/u32/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/u64/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/u8/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/u_zzz/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/ua/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/usize/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/uz/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v0/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v00/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v000/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v001/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v009/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v00t/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v01/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v010/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v09/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v0s/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v0u/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v1/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v10/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/v9/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/w005s09t/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/w5s009t/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/x64/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/x86/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/x86_128/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/x86_32/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/x86_64/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/x87/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules/zyxwv/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules_2027/abcde/mod.rs",
+  "src/tools/rustfmt/tests/source/reorder_modules_2027/zyxwv/mod.rs",
+  "src/tools/rustfmt/tests/source/single-line-if-else.rs",
+  "src/tools/rustfmt/tests/source/space-not-before-newline.rs",
+  "src/tools/rustfmt/tests/source/statements.rs",
+  "src/tools/rustfmt/tests/source/static.rs",
+  "src/tools/rustfmt/tests/source/string-lit-2.rs",
+  "src/tools/rustfmt/tests/source/struct-field-attributes.rs",
+  "src/tools/rustfmt/tests/source/struct_field_doc_comment.rs",
+  "src/tools/rustfmt/tests/source/super_let.rs",
+  "src/tools/rustfmt/tests/source/trait.rs",
+  "src/tools/rustfmt/tests/source/tuple.rs",
+  "src/tools/rustfmt/tests/source/type-alias-where-clauses-with-comments.rs",
+  "src/tools/rustfmt/tests/source/type-alias-where-clauses.rs",
+  "src/tools/rustfmt/tests/source/unsafe-binders.rs",
+  "src/tools/rustfmt/tests/source/unsafe-field.rs",
+  "src/tools/rustfmt/tests/source/unsafe-mod.rs",
+  "src/tools/rustfmt/tests/source/visibility.rs",
+  "src/tools/rustfmt/tests/source/where-clause-rfc.rs",
+  "src/tools/rustfmt/tests/target/6639-non-idempotent-block-doc-comments/inner-block-doc-comment.rs",
+  "src/tools/rustfmt/tests/target/6639-non-idempotent-block-doc-comments/naive-outer-block-comment.rs",
+  "src/tools/rustfmt/tests/target/6639-non-idempotent-block-doc-comments/outer-block-doc-comment.rs",
+  "src/tools/rustfmt/tests/target/6639-non-idempotent-block-doc-comments/rustc-sample-1.rs",
+  "src/tools/rustfmt/tests/target/6639-non-idempotent-block-doc-comments/rustc-sample-2.rs",
+  "src/tools/rustfmt/tests/target/array_comment.rs",
+  "src/tools/rustfmt/tests/target/assignment.rs",
+  "src/tools/rustfmt/tests/target/associated-items.rs",
+  "src/tools/rustfmt/tests/target/associated-types-bounds-wrapping.rs",
+  "src/tools/rustfmt/tests/target/associated_type_bounds.rs",
+  "src/tools/rustfmt/tests/target/associated_type_defaults.rs",
+  "src/tools/rustfmt/tests/target/attrib-block-expr.rs",
+  "src/tools/rustfmt/tests/target/attrib-extern-crate.rs",
+  "src/tools/rustfmt/tests/target/big-impl-block.rs",
+  "src/tools/rustfmt/tests/target/binary-expr.rs",
+  "src/tools/rustfmt/tests/target/break-and-continue.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/arch/aarch64.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/arch/arm.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/arch/mips.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/arch/mips64.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/arch/powerpc.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/arch/powerpc64.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/arch/x86.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/bit.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/cache.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/error_macros.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/mod.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/aarch64.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/freebsd/aarch64.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/freebsd/arm.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/freebsd/auxvec.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/freebsd/mod.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/freebsd/powerpc.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/linux/aarch64.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/linux/arm.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/linux/auxvec.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/linux/cpuinfo.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/linux/mips.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/linux/mod.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/linux/powerpc.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/other.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/detect/os/x86.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/lib.rs",
+  "src/tools/rustfmt/tests/target/cfg_if/mod.rs",
+  "src/tools/rustfmt/tests/target/cfg_mod/bar.rs",
+  "src/tools/rustfmt/tests/target/cfg_mod/dir/dir1/dir2/wasm32.rs",
+  "src/tools/rustfmt/tests/target/cfg_mod/dir/dir1/dir3/wasm32.rs",
+  "src/tools/rustfmt/tests/target/cfg_mod/foo.rs",
+  "src/tools/rustfmt/tests/target/cfg_mod/mod.rs",
+  "src/tools/rustfmt/tests/target/cfg_mod/other.rs",
+  "src/tools/rustfmt/tests/target/cfg_mod/wasm32.rs",
+  "src/tools/rustfmt/tests/target/cfg_select/format_me_please_1.rs",
+  "src/tools/rustfmt/tests/target/cfg_select/format_me_please_2.rs",
+  "src/tools/rustfmt/tests/target/cfg_select/format_me_please_3.rs",
+  "src/tools/rustfmt/tests/target/cfg_select/format_me_please_4.rs",
+  "src/tools/rustfmt/tests/target/cfg_select/lib.rs",
+  "src/tools/rustfmt/tests/target/cfg_select/lib2.rs",
+  "src/tools/rustfmt/tests/target/chains_with_comment.rs",
+  "src/tools/rustfmt/tests/target/closure-block-inside-macro.rs",
+  "src/tools/rustfmt/tests/target/closure-block-labels.rs",
+  "src/tools/rustfmt/tests/target/comment-inside-const.rs",
+  "src/tools/rustfmt/tests/target/comment-not-disappear.rs",
+  "src/tools/rustfmt/tests/target/comment4.rs",
+  "src/tools/rustfmt/tests/target/comments-fn.rs",
+  "src/tools/rustfmt/tests/target/comments_unicode.rs",
+  "src/tools/rustfmt/tests/target/const-block-items.rs",
+  "src/tools/rustfmt/tests/target/const-generics.rs",
+  "src/tools/rustfmt/tests/target/const_generics.rs",
+  "src/tools/rustfmt/tests/target/const_trait.rs",
+  "src/tools/rustfmt/tests/target/control-brace-style-always-same-line.rs",
+  "src/tools/rustfmt/tests/target/default-field-values.rs",
+  "src/tools/rustfmt/tests/target/doc-of-generic-item.rs",
+  "src/tools/rustfmt/tests/target/dyn_trait.rs",
+  "src/tools/rustfmt/tests/target/else-if-brace-style-always-same-line.rs",
+  "src/tools/rustfmt/tests/target/empty-tuple-no-conversion-to-unit-struct.rs",
+  "src/tools/rustfmt/tests/target/empty_file.rs",
+  "src/tools/rustfmt/tests/target/existential_type.rs",
+  "src/tools/rustfmt/tests/target/expr-block.rs",
+  "src/tools/rustfmt/tests/target/extern-rust.rs",
+  "src/tools/rustfmt/tests/target/field-representing-types.rs",
+  "src/tools/rustfmt/tests/target/final-kw.rs",
+  "src/tools/rustfmt/tests/target/fn-args-with-last-line-comment.rs",
+  "src/tools/rustfmt/tests/target/fn-custom-2.rs",
+  "src/tools/rustfmt/tests/target/fn-custom-3.rs",
+  "src/tools/rustfmt/tests/target/fn-custom-4.rs",
+  "src/tools/rustfmt/tests/target/fn-param-attributes.rs",
+  "src/tools/rustfmt/tests/target/fn-ty.rs",
+  "src/tools/rustfmt/tests/target/fn.rs",
+  "src/tools/rustfmt/tests/target/fn_once.rs",
+  "src/tools/rustfmt/tests/target/frontmatter_compact.rs",
+  "src/tools/rustfmt/tests/target/frontmatter_escaped.rs",
+  "src/tools/rustfmt/tests/target/frontmatter_spaced.rs",
+  "src/tools/rustfmt/tests/target/gca.rs",
+  "src/tools/rustfmt/tests/target/generic_static.rs",
+  "src/tools/rustfmt/tests/target/guard_patterns.rs",
+  "src/tools/rustfmt/tests/target/if_while_or_patterns.rs",
+  "src/tools/rustfmt/tests/target/immovable_coroutines.rs",
+  "src/tools/rustfmt/tests/target/impl-restriction.rs",
+  "src/tools/rustfmt/tests/target/impl.rs",
+  "src/tools/rustfmt/tests/target/imports/import-fencepost-length.rs",
+  "src/tools/rustfmt/tests/target/imports/imports-impl-only-use.rs",
+  "src/tools/rustfmt/tests/target/imports/imports-reorder-lines-and-items.rs",
+  "src/tools/rustfmt/tests/target/imports/imports-reorder-lines.rs",
+  "src/tools/rustfmt/tests/target/imports/imports_block_indent.rs",
+  "src/tools/rustfmt/tests/target/imports/imports_granularity_default-with-dups.rs",
+  "src/tools/rustfmt/tests/target/inner-module-path/b.rs",
+  "src/tools/rustfmt/tests/target/inner-module-path/c/d.rs",
+  "src/tools/rustfmt/tests/target/inner-module-path/lib.rs",
+  "src/tools/rustfmt/tests/target/issue-1049.rs",
+  "src/tools/rustfmt/tests/target/issue-1055.rs",
+  "src/tools/rustfmt/tests/target/issue-1096.rs",
+  "src/tools/rustfmt/tests/target/issue-1111.rs",
+  "src/tools/rustfmt/tests/target/issue-1113.rs",
+  "src/tools/rustfmt/tests/target/issue-1158.rs",
+  "src/tools/rustfmt/tests/target/issue-1192.rs",
+  "src/tools/rustfmt/tests/target/issue-1211.rs",
+  "src/tools/rustfmt/tests/target/issue-1214.rs",
+  "src/tools/rustfmt/tests/target/issue-1239.rs",
+  "src/tools/rustfmt/tests/target/issue-1255.rs",
+  "src/tools/rustfmt/tests/target/issue-1366.rs",
+  "src/tools/rustfmt/tests/target/issue-1397.rs",
+  "src/tools/rustfmt/tests/target/issue-1468.rs",
+  "src/tools/rustfmt/tests/target/issue-1598.rs",
+  "src/tools/rustfmt/tests/target/issue-1624.rs",
+  "src/tools/rustfmt/tests/target/issue-1693.rs",
+  "src/tools/rustfmt/tests/target/issue-1703.rs",
+  "src/tools/rustfmt/tests/target/issue-1800.rs",
+  "src/tools/rustfmt/tests/target/issue-1824.rs",
+  "src/tools/rustfmt/tests/target/issue-2025.rs",
+  "src/tools/rustfmt/tests/target/issue-2103.rs",
+  "src/tools/rustfmt/tests/target/issue-2111.rs",
+  "src/tools/rustfmt/tests/target/issue-2164.rs",
+  "src/tools/rustfmt/tests/target/issue-2256.rs",
+  "src/tools/rustfmt/tests/target/issue-2324.rs",
+  "src/tools/rustfmt/tests/target/issue-2329.rs",
+  "src/tools/rustfmt/tests/target/issue-2445.rs",
+  "src/tools/rustfmt/tests/target/issue-2446.rs",
+  "src/tools/rustfmt/tests/target/issue-2479.rs",
+  "src/tools/rustfmt/tests/target/issue-2482/b.rs",
+  "src/tools/rustfmt/tests/target/issue-2482/c.rs",
+  "src/tools/rustfmt/tests/target/issue-2526.rs",
+  "src/tools/rustfmt/tests/target/issue-2551.rs",
+  "src/tools/rustfmt/tests/target/issue-2554.rs",
+  "src/tools/rustfmt/tests/target/issue-2582.rs",
+  "src/tools/rustfmt/tests/target/issue-2641.rs",
+  "src/tools/rustfmt/tests/target/issue-2673-nonmodrs-mods/foo/bar.rs",
+  "src/tools/rustfmt/tests/target/issue-2673-nonmodrs-mods/lib.rs",
+  "src/tools/rustfmt/tests/target/issue-2761.rs",
+  "src/tools/rustfmt/tests/target/issue-2781.rs",
+  "src/tools/rustfmt/tests/target/issue-2896.rs",
+  "src/tools/rustfmt/tests/target/issue-2916.rs",
+  "src/tools/rustfmt/tests/target/issue-2917/minimal.rs",
+  "src/tools/rustfmt/tests/target/issue-2936.rs",
+  "src/tools/rustfmt/tests/target/issue-2973.rs",
+  "src/tools/rustfmt/tests/target/issue-2976.rs",
+  "src/tools/rustfmt/tests/target/issue-2977/block.rs",
+  "src/tools/rustfmt/tests/target/issue-2977/impl.rs",
+  "src/tools/rustfmt/tests/target/issue-2977/item.rs",
+  "src/tools/rustfmt/tests/target/issue-2977/trait.rs",
+  "src/tools/rustfmt/tests/target/issue-2995.rs",
+  "src/tools/rustfmt/tests/target/issue-3029.rs",
+  "src/tools/rustfmt/tests/target/issue-3032.rs",
+  "src/tools/rustfmt/tests/target/issue-3038.rs",
+  "src/tools/rustfmt/tests/target/issue-3118.rs",
+  "src/tools/rustfmt/tests/target/issue-3124.rs",
+  "src/tools/rustfmt/tests/target/issue-3131.rs",
+  "src/tools/rustfmt/tests/target/issue-3184.rs",
+  "src/tools/rustfmt/tests/target/issue-3194.rs",
+  "src/tools/rustfmt/tests/target/issue-3198.rs",
+  "src/tools/rustfmt/tests/target/issue-3217.rs",
+  "src/tools/rustfmt/tests/target/issue-3234.rs",
+  "src/tools/rustfmt/tests/target/issue-3253/bar.rs",
+  "src/tools/rustfmt/tests/target/issue-3253/foo.rs",
+  "src/tools/rustfmt/tests/target/issue-3253/lib.rs",
+  "src/tools/rustfmt/tests/target/issue-3253/paths/bar_foo.rs",
+  "src/tools/rustfmt/tests/target/issue-3253/paths/excluded.rs",
+  "src/tools/rustfmt/tests/target/issue-3253/paths/foo_bar.rs",
+  "src/tools/rustfmt/tests/target/issue-3314.rs",
+  "src/tools/rustfmt/tests/target/issue-3423.rs",
+  "src/tools/rustfmt/tests/target/issue-3434/lib.rs",
+  "src/tools/rustfmt/tests/target/issue-3434/no_entry.rs",
+  "src/tools/rustfmt/tests/target/issue-3434/not_skip_macro.rs",
+  "src/tools/rustfmt/tests/target/issue-3465.rs",
+  "src/tools/rustfmt/tests/target/issue-3499.rs",
+  "src/tools/rustfmt/tests/target/issue-3508.rs",
+  "src/tools/rustfmt/tests/target/issue-3532.rs",
+  "src/tools/rustfmt/tests/target/issue-3539.rs",
+  "src/tools/rustfmt/tests/target/issue-3554.rs",
+  "src/tools/rustfmt/tests/target/issue-3567.rs",
+  "src/tools/rustfmt/tests/target/issue-3568.rs",
+  "src/tools/rustfmt/tests/target/issue-3595.rs",
+  "src/tools/rustfmt/tests/target/issue-3601.rs",
+  "src/tools/rustfmt/tests/target/issue-3639.rs",
+  "src/tools/rustfmt/tests/target/issue-3645.rs",
+  "src/tools/rustfmt/tests/target/issue-3651.rs",
+  "src/tools/rustfmt/tests/target/issue-3665/lib.rs",
+  "src/tools/rustfmt/tests/target/issue-3665/not_skip_attribute.rs",
+  "src/tools/rustfmt/tests/target/issue-3665/sub_mod.rs",
+  "src/tools/rustfmt/tests/target/issue-3672.rs",
+  "src/tools/rustfmt/tests/target/issue-3675.rs",
+  "src/tools/rustfmt/tests/target/issue-3711.rs",
+  "src/tools/rustfmt/tests/target/issue-3717.rs",
+  "src/tools/rustfmt/tests/target/issue-3718.rs",
+  "src/tools/rustfmt/tests/target/issue-3740.rs",
+  "src/tools/rustfmt/tests/target/issue-3741.rs",
+  "src/tools/rustfmt/tests/target/issue-3759.rs",
+  "src/tools/rustfmt/tests/target/issue-3779/ice.rs",
+  "src/tools/rustfmt/tests/target/issue-3786.rs",
+  "src/tools/rustfmt/tests/target/issue-3815.rs",
+  "src/tools/rustfmt/tests/target/issue-3840/version-one_soft-tabs.rs",
+  "src/tools/rustfmt/tests/target/issue-3845.rs",
+  "src/tools/rustfmt/tests/target/issue-3974.rs",
+  "src/tools/rustfmt/tests/target/issue-3984.rs",
+  "src/tools/rustfmt/tests/target/issue-4018.rs",
+  "src/tools/rustfmt/tests/target/issue-4029.rs",
+  "src/tools/rustfmt/tests/target/issue-4068.rs",
+  "src/tools/rustfmt/tests/target/issue-4115.rs",
+  "src/tools/rustfmt/tests/target/issue-4120.rs",
+  "src/tools/rustfmt/tests/target/issue-4159.rs",
+  "src/tools/rustfmt/tests/target/issue-4243.rs",
+  "src/tools/rustfmt/tests/target/issue-4244.rs",
+  "src/tools/rustfmt/tests/target/issue-4245.rs",
+  "src/tools/rustfmt/tests/target/issue-4310.rs",
+  "src/tools/rustfmt/tests/target/issue-4312.rs",
+  "src/tools/rustfmt/tests/target/issue-4313.rs",
+  "src/tools/rustfmt/tests/target/issue-4382.rs",
+  "src/tools/rustfmt/tests/target/issue-4398.rs",
+  "src/tools/rustfmt/tests/target/issue-4427.rs",
+  "src/tools/rustfmt/tests/target/issue-4577.rs",
+  "src/tools/rustfmt/tests/target/issue-4603.rs",
+  "src/tools/rustfmt/tests/target/issue-4615/minimum_example.rs",
+  "src/tools/rustfmt/tests/target/issue-4643.rs",
+  "src/tools/rustfmt/tests/target/issue-4646.rs",
+  "src/tools/rustfmt/tests/target/issue-4656/format_me_please.rs",
+  "src/tools/rustfmt/tests/target/issue-4656/lib.rs",
+  "src/tools/rustfmt/tests/target/issue-4656/lib2.rs",
+  "src/tools/rustfmt/tests/target/issue-4808.rs",
+  "src/tools/rustfmt/tests/target/issue-4816/lib.rs",
+  "src/tools/rustfmt/tests/target/issue-4908-2.rs",
+  "src/tools/rustfmt/tests/target/issue-4908.rs",
+  "src/tools/rustfmt/tests/target/issue-4984/minimum_example.rs",
+  "src/tools/rustfmt/tests/target/issue-4984/multi_line_derive.rs",
+  "src/tools/rustfmt/tests/target/issue-4984/multiple_comments_within.rs",
+  "src/tools/rustfmt/tests/target/issue-4984/should_not_change.rs",
+  "src/tools/rustfmt/tests/target/issue-5005/minimum_example.rs",
+  "src/tools/rustfmt/tests/target/issue-5009/1_minimum_example.rs",
+  "src/tools/rustfmt/tests/target/issue-5009/2_many_in_connectors_in_pattern.rs",
+  "src/tools/rustfmt/tests/target/issue-5009/3_nested_for_loop_with_connector_in_pattern.rs",
+  "src/tools/rustfmt/tests/target/issue-5009/4_nested_for_loop_with_if_elseif_else.rs",
+  "src/tools/rustfmt/tests/target/issue-5009/5_nested_for_loop_with_connector_in_if_elseif_else.rs",
+  "src/tools/rustfmt/tests/target/issue-5009/6_deeply_nested_for_loop_with_connector_in_pattern.rs",
+  "src/tools/rustfmt/tests/target/issue-5011.rs",
+  "src/tools/rustfmt/tests/target/issue-5033/minimum_example.rs",
+  "src/tools/rustfmt/tests/target/issue-5033/nested_modules.rs",
+  "src/tools/rustfmt/tests/target/issue-5042/multi-line_comment_with_trailing_comma.rs",
+  "src/tools/rustfmt/tests/target/issue-5042/multi-line_comment_without_trailing_comma.rs",
+  "src/tools/rustfmt/tests/target/issue-5042/single-line_comment_with_trailing_comma.rs",
+  "src/tools/rustfmt/tests/target/issue-5042/single-line_comment_without_trailing_comma.rs",
+  "src/tools/rustfmt/tests/target/issue-510.rs",
+  "src/tools/rustfmt/tests/target/issue-5125/attributes_in_formal_fuction_parameter.rs",
+  "src/tools/rustfmt/tests/target/issue-5125/long_parameter_in_different_positions.rs",
+  "src/tools/rustfmt/tests/target/issue-5125/minimum_example.rs",
+  "src/tools/rustfmt/tests/target/issue-5125/with_leading_and_inline_comments.rs",
+  "src/tools/rustfmt/tests/target/issue-5151/minimum_example.rs",
+  "src/tools/rustfmt/tests/target/issue-5358.rs",
+  "src/tools/rustfmt/tests/target/issue-5791.rs",
+  "src/tools/rustfmt/tests/target/issue-5852/default.rs",
+  "src/tools/rustfmt/tests/target/issue-5852/issue_example.rs",
+  "src/tools/rustfmt/tests/target/issue-5871.rs",
+  "src/tools/rustfmt/tests/target/issue-5885.rs",
+  "src/tools/rustfmt/tests/target/issue-5935.rs",
+  "src/tools/rustfmt/tests/target/issue-6059/additional.rs",
+  "src/tools/rustfmt/tests/target/issue-6059/repro.rs",
+  "src/tools/rustfmt/tests/target/issue-6105.rs",
+  "src/tools/rustfmt/tests/target/issue-6109.rs",
+  "src/tools/rustfmt/tests/target/issue-64.rs",
+  "src/tools/rustfmt/tests/target/issue-6561/variadic.rs",
+  "src/tools/rustfmt/tests/target/issue-6607/fn-type.rs",
+  "src/tools/rustfmt/tests/target/issue-6788.rs",
+  "src/tools/rustfmt/tests/target/issue-6985.rs",
+  "src/tools/rustfmt/tests/target/issue-7011.rs",
+  "src/tools/rustfmt/tests/target/issue-7056.rs",
+  "src/tools/rustfmt/tests/target/issue-770.rs",
+  "src/tools/rustfmt/tests/target/issue-811.rs",
+  "src/tools/rustfmt/tests/target/issue-831.rs",
+  "src/tools/rustfmt/tests/target/issue-850.rs",
+  "src/tools/rustfmt/tests/target/issue-855.rs",
+  "src/tools/rustfmt/tests/target/issue-913.rs",
+  "src/tools/rustfmt/tests/target/issue-945.rs",
+  "src/tools/rustfmt/tests/target/issue_3033.rs",
+  "src/tools/rustfmt/tests/target/issue_3245.rs",
+  "src/tools/rustfmt/tests/target/issue_3561.rs",
+  "src/tools/rustfmt/tests/target/issue_3839.rs",
+  "src/tools/rustfmt/tests/target/issue_3844.rs",
+  "src/tools/rustfmt/tests/target/issue_3853.rs",
+  "src/tools/rustfmt/tests/target/issue_3854.rs",
+  "src/tools/rustfmt/tests/target/issue_3868.rs",
+  "src/tools/rustfmt/tests/target/issue_3934.rs",
+  "src/tools/rustfmt/tests/target/issue_4031.rs",
+  "src/tools/rustfmt/tests/target/issue_4032.rs",
+  "src/tools/rustfmt/tests/target/issue_4037.rs",
+  "src/tools/rustfmt/tests/target/issue_4086.rs",
+  "src/tools/rustfmt/tests/target/issue_4110.rs",
+  "src/tools/rustfmt/tests/target/issue_4257.rs",
+  "src/tools/rustfmt/tests/target/issue_4322.rs",
+  "src/tools/rustfmt/tests/target/issue_4374.rs",
+  "src/tools/rustfmt/tests/target/issue_4467.rs",
+  "src/tools/rustfmt/tests/target/issue_4475.rs",
+  "src/tools/rustfmt/tests/target/issue_4522.rs",
+  "src/tools/rustfmt/tests/target/issue_4528.rs",
+  "src/tools/rustfmt/tests/target/issue_4545.rs",
+  "src/tools/rustfmt/tests/target/issue_4573.rs",
+  "src/tools/rustfmt/tests/target/issue_4635.rs",
+  "src/tools/rustfmt/tests/target/issue_4636.rs",
+  "src/tools/rustfmt/tests/target/issue_4675.rs",
+  "src/tools/rustfmt/tests/target/issue_4823.rs",
+  "src/tools/rustfmt/tests/target/issue_4850.rs",
+  "src/tools/rustfmt/tests/target/issue_4854.rs",
+  "src/tools/rustfmt/tests/target/issue_4868.rs",
+  "src/tools/rustfmt/tests/target/issue_4911.rs",
+  "src/tools/rustfmt/tests/target/issue_4936.rs",
+  "src/tools/rustfmt/tests/target/issue_4943.rs",
+  "src/tools/rustfmt/tests/target/issue_4954.rs",
+  "src/tools/rustfmt/tests/target/issue_4963.rs",
+  "src/tools/rustfmt/tests/target/issue_5086.rs",
+  "src/tools/rustfmt/tests/target/issue_5273.rs",
+  "src/tools/rustfmt/tests/target/issue_5668.rs",
+  "src/tools/rustfmt/tests/target/issue_5676.rs",
+  "src/tools/rustfmt/tests/target/issue_5686.rs",
+  "src/tools/rustfmt/tests/target/issue_5691.rs",
+  "src/tools/rustfmt/tests/target/issue_5721.rs",
+  "src/tools/rustfmt/tests/target/issue_5728.rs",
+  "src/tools/rustfmt/tests/target/issue_5729.rs",
+  "src/tools/rustfmt/tests/target/issue_5730.rs",
+  "src/tools/rustfmt/tests/target/issue_5735.rs",
+  "src/tools/rustfmt/tests/target/issue_5739.rs",
+  "src/tools/rustfmt/tests/target/issue_5882.rs",
+  "src/tools/rustfmt/tests/target/issue_5973.rs",
+  "src/tools/rustfmt/tests/target/issue_6069.rs",
+  "src/tools/rustfmt/tests/target/issue_6082.rs",
+  "src/tools/rustfmt/tests/target/issue_6158.rs",
+  "src/tools/rustfmt/tests/target/issue_6159.rs",
+  "src/tools/rustfmt/tests/target/issue_6209.rs",
+  "src/tools/rustfmt/tests/target/issue_6513.rs",
+  "src/tools/rustfmt/tests/target/issue_6558.rs",
+  "src/tools/rustfmt/tests/target/issue_6869.rs",
+  "src/tools/rustfmt/tests/target/issue_6959.rs",
+  "src/tools/rustfmt/tests/target/issue_7036.rs",
+  "src/tools/rustfmt/tests/target/issue_7057.rs",
+  "src/tools/rustfmt/tests/target/issue_7062.rs",
+  "src/tools/rustfmt/tests/target/item-brace-style-same-line-where.rs",
+  "src/tools/rustfmt/tests/target/keywords.rs",
+  "src/tools/rustfmt/tests/target/label_break.rs",
+  "src/tools/rustfmt/tests/target/large-block.rs",
+  "src/tools/rustfmt/tests/target/large_vec.rs",
+  "src/tools/rustfmt/tests/target/lazy_staic_before_2027.rs",
+  "src/tools/rustfmt/tests/target/long_field_access.rs",
+  "src/tools/rustfmt/tests/target/loop.rs",
+  "src/tools/rustfmt/tests/target/macro_not_expr.rs",
+  "src/tools/rustfmt/tests/target/macro_rules_semi.rs",
+  "src/tools/rustfmt/tests/target/macros/rewrite-const-item.rs",
+  "src/tools/rustfmt/tests/target/markdown-comment.rs",
+  "src/tools/rustfmt/tests/target/match-flattening.rs",
+  "src/tools/rustfmt/tests/target/mod-1.rs",
+  "src/tools/rustfmt/tests/target/mod-2.rs",
+  "src/tools/rustfmt/tests/target/mulit-file.rs",
+  "src/tools/rustfmt/tests/target/multiline_string_in_macro_def.rs",
+  "src/tools/rustfmt/tests/target/mut-restriction.rs",
+  "src/tools/rustfmt/tests/target/mut_ref.rs",
+  "src/tools/rustfmt/tests/target/named-fn-trait-parameters.rs",
+  "src/tools/rustfmt/tests/target/negative-bounds.rs",
+  "src/tools/rustfmt/tests/target/negative-impl.rs",
+  "src/tools/rustfmt/tests/target/nested-if-else.rs",
+  "src/tools/rustfmt/tests/target/nested-visual-block.rs",
+  "src/tools/rustfmt/tests/target/nested_skipped/mod.rs",
+  "src/tools/rustfmt/tests/target/nestedmod/mod.rs",
+  "src/tools/rustfmt/tests/target/nestedmod/mod2a.rs",
+  "src/tools/rustfmt/tests/target/nestedmod/mod2b.rs",
+  "src/tools/rustfmt/tests/target/nestedmod/mod2c.rs",
+  "src/tools/rustfmt/tests/target/nestedmod/mymod1/mod3a.rs",
+  "src/tools/rustfmt/tests/target/nestedmod/submod2/a.rs",
+  "src/tools/rustfmt/tests/target/nestedmod/submod2/mod.rs",
+  "src/tools/rustfmt/tests/target/no_arg_with_comment.rs",
+  "src/tools/rustfmt/tests/target/no_new_line_beginning.rs",
+  "src/tools/rustfmt/tests/target/non-lifetime-binders.rs",
+  "src/tools/rustfmt/tests/target/obsolete_in_place.rs",
+  "src/tools/rustfmt/tests/target/other.rs",
+  "src/tools/rustfmt/tests/target/paren.rs",
+  "src/tools/rustfmt/tests/target/path_clarity/foo/bar.rs",
+  "src/tools/rustfmt/tests/target/pin_sugar.rs",
+  "src/tools/rustfmt/tests/target/postfix-match/pf-match.rs",
+  "src/tools/rustfmt/tests/target/postfix-yield.rs",
+  "src/tools/rustfmt/tests/target/precise-capturing.rs",
+  "src/tools/rustfmt/tests/target/pub-restricted.rs",
+  "src/tools/rustfmt/tests/target/raw_identifiers.rs",
+  "src/tools/rustfmt/tests/target/remove_blank_lines.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/A2/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/ABCD/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/ZYXW/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/ZYXW_/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/ZY_XW/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/Z_YXW/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/_ZYXW/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/_abcd/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/a1/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/abcde/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/u128/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/u16/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/u256/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/u32/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/u64/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/u8/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/u_zzz/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/ua/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/usize/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/uz/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v0/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v00/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v000/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v001/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v009/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v00t/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v01/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v010/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v09/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v0s/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v0u/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v1/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v10/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/v9/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/w005s09t/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/w5s009t/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/x64/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/x86/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/x86_128/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/x86_32/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/x86_64/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/x87/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules/zyxwv/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules_2027/abcde/mod.rs",
+  "src/tools/rustfmt/tests/target/reorder_modules_2027/zyxwv/mod.rs",
+  "src/tools/rustfmt/tests/target/return-type-notation.rs",
+  "src/tools/rustfmt/tests/target/should_not_format_string_when_format_strings_is_not_set.rs",
+  "src/tools/rustfmt/tests/target/single-line-if-else.rs",
+  "src/tools/rustfmt/tests/target/skip.rs",
+  "src/tools/rustfmt/tests/target/skip/foo.rs",
+  "src/tools/rustfmt/tests/target/skip/main.rs",
+  "src/tools/rustfmt/tests/target/skip/preserve_trailing_comment.rs",
+  "src/tools/rustfmt/tests/target/skip_mod.rs",
+  "src/tools/rustfmt/tests/target/space-not-before-newline.rs",
+  "src/tools/rustfmt/tests/target/splat.rs",
+  "src/tools/rustfmt/tests/target/statements.rs",
+  "src/tools/rustfmt/tests/target/static.rs",
+  "src/tools/rustfmt/tests/target/string-lit-2.rs",
+  "src/tools/rustfmt/tests/target/string-lit-custom.rs",
+  "src/tools/rustfmt/tests/target/struct-field-attributes.rs",
+  "src/tools/rustfmt/tests/target/struct_field_doc_comment.rs",
+  "src/tools/rustfmt/tests/target/style_edition/default.rs",
+  "src/tools/rustfmt/tests/target/super_let.rs",
+  "src/tools/rustfmt/tests/target/trait.rs",
+  "src/tools/rustfmt/tests/target/tuple.rs",
+  "src/tools/rustfmt/tests/target/type-alias-where-clauses-with-comments.rs",
+  "src/tools/rustfmt/tests/target/type-alias-where-clauses.rs",
+  "src/tools/rustfmt/tests/target/unindent_if_else_cond_comment.rs",
+  "src/tools/rustfmt/tests/target/unsafe-binders.rs",
+  "src/tools/rustfmt/tests/target/unsafe-field.rs",
+  "src/tools/rustfmt/tests/target/unsafe-mod.rs",
+  "src/tools/rustfmt/tests/target/unsafe_attributes.rs",
+  "src/tools/rustfmt/tests/target/unsafe_extern_blocks.rs",
+  "src/tools/rustfmt/tests/target/visibility.rs",
+  "src/tools/rustfmt/tests/target/where-clause-rfc.rs",
+]
+# Only the files with no `// rustfmt-` option line (see crates/format/tests/rust/README.md).
+why = "rustfmt's own formatting fixtures: crates/format/tests/rust/reference points at them, and the test set for our Rust formatter."
+
+[[crate]]
+name = "biome_css_formatter"
+version = "0.7.3"
+licence = "MIT OR Apache-2.0"
+why = "Biome's formatter for CSS, which lays out a stylesheet at a width."
+
+[[crate]]
+name = "biome_css_parser"
+version = "0.7.3"
+licence = "MIT OR Apache-2.0"
+why = "Biome's parser for CSS, which gives the tree the formatter reads."
+
+[[crate]]
+name = "biome_css_syntax"
+version = "0.7.3"
+licence = "MIT OR Apache-2.0"
+why = "The tree and token types of Biome's CSS parser, with the position of each token."
+
+[[crate]]
+name = "biome_formatter"
+version = "0.7.3"
+licence = "MIT OR Apache-2.0"
+why = "Biome's formatting engine, which lays out TypeScript and TSX at a width and returns the printed text."
+
+[[crate]]
+name = "biome_js_formatter"
+version = "0.7.3"
+licence = "MIT OR Apache-2.0"
+why = "Biome's formatter for JavaScript, TypeScript and TSX."
+
+[[crate]]
+name = "biome_js_parser"
+version = "0.7.3"
+licence = "MIT OR Apache-2.0"
+why = "Biome's parser for JavaScript, TypeScript and TSX, which gives the tree the formatter reads."
+
+[[crate]]
+name = "biome_js_syntax"
+version = "0.7.3"
+licence = "MIT OR Apache-2.0"
+why = "The tree and token types of Biome's parser, with the position of each token."
+
+[[crate]]
+name = "biome_languages"
+version = "0.7.3"
+licence = "MIT OR Apache-2.0"
+why = "Says which kind of file Biome is reading (TypeScript, TSX and so on)."
+
+[[crate]]
+name = "biome_rowan"
+version = "0.7.3"
+licence = "MIT OR Apache-2.0"
+why = "The syntax tree library under Biome's parser, for reading tokens and their text ranges."
+
+[[crate]]
+name = "bumpalo"
+version = "3.20.3"
+licence = "MIT OR Apache-2.0"
+why = "Holds the graph that the search for the best match builds, and frees it all at once."
+
+[[crate]]
+name = "console_error_panic_hook"
+version = "0.1.7"
+licence = "Apache-2.0/MIT"
+why = "Sends a Rust panic in the browser build to the console, with its message."
+
+[[crate]]
+name = "glob"
+version = "0.3.4"
+licence = "MIT OR Apache-2.0"
+why = "The type of the path patterns in difftastic's language guess. We pass none."
+
+[[crate]]
+name = "hashbrown"
+version = "0.17.1"
+licence = "MIT OR Apache-2.0"
+why = "The fast hash map of the search, whose raw entries the standard library does not offer."
+
+[[crate]]
+name = "humansize"
+version = "2.1.3"
+licence = "MIT/Apache-2.0"
+why = "Writes the size of the graph in difftastic's log lines."
+
+[[crate]]
+name = "imara-diff"
+version = "0.2.0"
+licence = "Apache-2.0"
+why = "Finds the lines, words and unchanged syntax nodes that two lists share."
+
+[[crate]]
+name = "pulldown-cmark"
+version = "0.13.6"
+licence = "MIT"
+why = "Finds Markdown blocks and checks that wrapping preserves their meaning."
+
+[[crate]]
+name = "lazy_static"
+version = "1.4.0"
+licence = "MIT/Apache-2.0"
+why = "Compiles difftastic's regular expressions once."
+
+[[crate]]
+name = "line-numbers"
+version = "0.3.1"
+licence = "MIT"
+why = "Turns byte offsets into lines and columns. Its spans are the positions difftastic gives us."
+
+[[crate]]
+name = "log"
+version = "0.4.21"
+licence = "MIT OR Apache-2.0"
+why = "The log macros that difftastic's search calls. We install no logger."
+
+[[crate]]
+name = "radix-heap"
+version = "0.4.2"
+licence = "MIT"
+why = "The priority queue of the search for the best match."
+
+[[crate]]
+name = "regex"
+version = "1.12.2"
+licence = "MIT OR Apache-2.0"
+why = "Splits lines for the line diff, and reads Emacs mode lines and shebangs to guess the language."
+
+[[crate]]
+name = "ra_ap_syntax"
+version = "0.0.369"
+licence = "MIT OR Apache-2.0"
+why = "Reads Rust source into a syntax tree and tokens."
+
+[[crate]]
+name = "ruff_formatter"
+version = "0.0.23"
+licence = "MIT"
+why = "Ruff's formatting engine, which lays out Python at a width."
+
+[[crate]]
+name = "ruff_python_ast"
+version = "0.0.23"
+licence = "MIT"
+why = "The Python syntax tree of Ruff's parser."
+
+[[crate]]
+name = "ruff_python_formatter"
+version = "0.0.23"
+licence = "MIT"
+why = "Ruff's Python formatter."
+
+[[crate]]
+name = "ruff_python_parser"
+version = "0.0.23"
+licence = "MIT"
+why = "Ruff's Python parser and lexer, which give tokens with their byte ranges."
+
+[[crate]]
+name = "ruff_python_trivia"
+version = "0.0.23"
+licence = "MIT"
+why = "Ruff's reading of comments and blank lines, which its formatter and parser share."
+
+[[crate]]
+name = "ruff_source_file"
+version = "0.0.23"
+licence = "MIT"
+why = "Turns byte offsets in Python source into lines and columns."
+
+[[crate]]
+name = "ruff_text_size"
+version = "0.0.23"
+licence = "MIT"
+why = "The byte offset and range types that Ruff's tokens use."
+
+[[crate]]
+name = "rustc-hash"
+version = "2.1.3"
+licence = "Apache-2.0 OR MIT"
+why = "The fast hash function for difftastic's maps and sets."
+
+[[crate]]
+name = "smallvec"
+version = "1.16.5"
+licence = "MIT OR Apache-2.0"
+why = "Keeps short lists of graph nodes out of the heap during the search."
+
+[[crate]]
+name = "streaming-iterator"
+version = "0.1.9"
+licence = "MIT OR Apache-2.0"
+why = "Needed to read the results of tree-sitter queries."
+
+[[crate]]
+name = "strsim"
+version = "0.11.1"
+licence = "MIT"
+why = "Scores how alike two comments or strings are, to decide whether to pair them."
+
+[[crate]]
+name = "serde_json"
+version = "1.0.154"
+licence = "MIT OR Apache-2.0"
+why = "Writes the JSON of the sanu command, and reads the list of files to compare."
+
+[[crate]]
+name = "strum"
+version = "0.28.0"
+licence = "MIT"
+why = "Lists all the languages difftastic knows, for its guess from the path or contents."
+
+[[crate]]
+name = "terminal_size"
+version = "0.4.4"
+licence = "MIT OR Apache-2.0"
+why = "Says how wide the terminal is."
+
+[[crate]]
+name = "tree-sitter"
+version = "0.26.10"
+licence = "MIT"
+why = "Runs the parsers and the queries that tell keywords, strings, types and comments apart."
+
+[[crate]]
+name = "tree-sitter-c"
+version = "0.24.1"
+licence = "MIT"
+why = "The parser for C."
+
+[[crate]]
+name = "tree-sitter-c-sharp"
+version = "0.24.0"
+licence = "MIT"
+why = "The parser for C#."
+
+[[crate]]
+name = "tree-sitter-cpp"
+version = "0.23.4"
+licence = "MIT"
+why = "The parser for C++."
+
+[[crate]]
+name = "tree-sitter-css"
+version = "0.25.0"
+licence = "MIT"
+why = "The parser for CSS."
+
+[[crate]]
+name = "tree-sitter-go"
+version = "0.25.0"
+licence = "MIT"
+why = "The parser for Go."
+
+[[crate]]
+name = "tree-sitter-java-orchard"
+version = "0.5.9"
+licence = "MIT"
+why = "The parser for Java."
+
+[[crate]]
+name = "tree-sitter-javascript"
+version = "0.25.0"
+licence = "MIT"
+why = "The parser for JavaScript and JSX. Its highlight query also serves TypeScript."
+
+[[crate]]
+name = "tree-sitter-json"
+version = "0.24.8"
+licence = "MIT"
+why = "The parser for JSON."
+
+[[crate]]
+name = "tree-sitter-kotlin-sg"
+version = "0.4.1"
+licence = "MIT"
+why = "The parser for Kotlin."
+
+[[crate]]
+name = "tree-sitter-php"
+version = "0.24.2"
+licence = "MIT"
+why = "The parser for PHP, which accepts text outside the PHP tags."
+
+[[crate]]
+name = "tree-sitter-python"
+version = "0.25.0"
+licence = "MIT"
+why = "The parser for Python."
+
+[[crate]]
+name = "tree-sitter-ruby"
+version = "0.23.1"
+licence = "MIT"
+why = "The parser for Ruby."
+
+[[crate]]
+name = "tree-sitter-rust-orchard"
+version = "0.16.6"
+licence = "MIT"
+why = "The parser for Rust."
+
+[[crate]]
+name = "tree-sitter-swift"
+version = "0.7.1"
+licence = "MIT"
+why = "The parser for Swift."
+
+[[crate]]
+name = "tree-sitter-toml-ng"
+version = "0.7.0"
+licence = "MIT"
+why = "The parser for TOML, and the tree that the TOML reader walks."
+
+[[crate]]
+name = "tree-sitter-typescript"
+version = "0.23.2"
+licence = "MIT"
+why = "The parsers for TypeScript and TSX."
+
+[[crate]]
+name = "typed-arena"
+version = "2.0.2"
+licence = "MIT"
+why = "Holds the syntax trees, whose nodes refer to each other."
+
+[[crate]]
+name = "unicode-segmentation"
+version = "1.13.3"
+licence = "MIT OR Apache-2.0"
+why = "Keeps together what a reader sees as one character when a long line wraps."
+
+[[crate]]
+name = "unicode-width"
+version = "0.2.3"
+licence = "MIT OR Apache-2.0"
+why = "Says how many columns a character takes in a terminal."
+
+[[crate]]
+name = "wasm-bindgen"
+version = "0.2.130"
+licence = "MIT OR Apache-2.0"
+why = "Joins the browser build to JavaScript, so the page can call Šanû with two texts."
+
+[[notice]]
+for = "difftastic"
+what = "src/parse/guess_language.rs, which says it is heavily based on GitHub's linguist and its languages.yml."
+licence = "MIT"
+text = "licences/linguist.txt"
+source = "https://github.com/github-linguist/linguist/blob/c09135bc6c34671e03daa576b228b2f8863ab44d/LICENSE"
+
+[[notice]]
+for = "allocator-api2 0.2.16"
+what = "The whole crate."
+licence = "MIT"
+file = "license/MIT"
+
+[[notice]]
+for = "bumpalo 3.20.3"
+what = "src/alloc.rs and src/collections, which come from the Rust standard library."
+licence = "MIT OR Apache-2.0"
+text = "licences/bumpalo-rust.txt"
+source = "the top of those files in the crate"
+
+[[notice]]
+for = "find-msvc-tools 0.1.8"
+what = "Files that come from the Rust compiler (src/find_tools.rs, src/registry.rs) and from winapi-rs (src/com.rs, src/setup_config.rs, src/winapi.rs)."
+licence = "MIT OR Apache-2.0"
+text = "licences/find-msvc-tools.txt"
+source = "the top of those files in the crate"
+
+[[notice]]
+for = "imara-diff 0.2.0"
+what = "The histogram diff, which the crate says was first ported from git (src/lib.rs, line 178). git's xhistogram.c came from JGit."
+licence = "BSD-3-Clause"
+text = "licences/git-xhistogram.txt"
+source = "https://github.com/git/git/blob/3dcec76d9df911ed8321007b1d197c1a206dc164/xdiff/xhistogram.c"
+
+[[notice]]
+for = "imara-diff 0.2.0"
+what = "The Myers diff, which the crate says is mostly ported from git and GNU diff (src/lib.rs, line 212). In src/myers.rs and src/myers/ the comments and constants are those of git's xdiffi.c and xprepare.c, and in src/slider_heuristic.rs the constants are those of xdiffi.c."
+licence = "Apache-2.0"
+text = "licences/git-xdiff.txt"
+source = "https://github.com/git/git/blob/3dcec76d9df911ed8321007b1d197c1a206dc164/xdiff/xdiffi.c"
+in_doubt = "LGPL-2.1-or-later"
+
+[[notice]]
+for = "imara-diff 0.2.0"
+what = "Any part of the Myers diff that came from GNU diff. The crate does not say which."
+licence = "Apache-2.0"
+text = "licences/gnu-diff.txt"
+source = "https://github.com/Distrotech/diffutils/blob/d1145efd81ffbcc0b00f138ede826d3d6f640200/src/analyze.c"
+in_doubt = "GPL-3.0-or-later"
+
+[[notice]]
+for = "libm 0.2.8"
+what = "The code ported from musl. The crate has no notice for it, so this is the one that its authors added to their repository later."
+licence = "MIT"
+text = "licences/libm.txt"
+source = "https://github.com/rust-lang/libm/blob/4e7ff8bf8bb71e9d53f6ae6de11060bdf351d5c7/LICENSE.txt"
+
+[[notice]]
+for = "libm 0.2.8"
+what = "src/math/exp2.rs, exp2f.rs and fmaf.rs, which come from FreeBSD."
+licence = "BSD-2-Clause"
+text = "licences/libm-bsd.txt"
+source = "the top of those files in the crate"
+
+[[notice]]
+for = "libm 0.2.8"
+what = "The files in src/math that name Sun Microsystems, which come from FreeBSD."
+licence = "SunPro"
+text = "licences/libm-sun.txt"
+source = "the top of those files in the crate"
+
+[[notice]]
+for = "regex-automata 0.4.13"
+what = "The Unicode table in src/util/unicode_data/perl_word.rs. The crate has no notice for it, so this is the one that regex-syntax has for the same data."
+licence = "Unicode-DFS-2016"
+text = "licences/regex-unicode.txt"
+source = "https://github.com/rust-lang/regex/blob/691d51457db276bbdf9ca3de2cafe285c662c59f/regex-syntax/src/unicode_tables/LICENSE-UNICODE"
+
+[[notice]]
+for = "regex-syntax 0.8.8"
+what = "The Unicode tables in src/unicode_tables."
+licence = "Unicode-DFS-2016"
+file = "src/unicode_tables/LICENSE-UNICODE"
+
+[[notice]]
+for = "serde_json 1.0.154"
+what = "src/lexical, which comes from the lexical crate."
+licence = "MIT OR Apache-2.0"
+text = "licences/serde_json-lexical.txt"
+source = "the top of src/lexical/mod.rs in the crate"
+
+[[notice]]
+for = "tree-sitter 0.26.10"
+what = "The files in src/unicode, which come from ICU."
+licence = "Unicode-DFS-2016"
+file = "src/unicode/LICENSE"
+
+[[notice]]
+for = "tree-sitter 0.26.10"
+what = "src/portable/endian.h."
+licence = "LicenseRef-public-domain OR MIT"
+text = "licences/endian.txt"
+source = "the top of that file in the crate"
+
+[[notice]]
+for = "tree-sitter-ruby 0.23.1"
+what = "The whole crate, which ships no licence file."
+licence = "MIT"
+text = "licences/tree-sitter-ruby.txt"
+source = "https://github.com/tree-sitter/tree-sitter-ruby/blob/71bd32fb7607035768799732addba884a37a6210/LICENSE"
+
+[[notice]]
+for = "tree-sitter-cpp 0.23.4"
+what = "The whole crate, which ships no licence file."
+licence = "MIT"
+text = "licences/tree-sitter-cpp.txt"
+source = "https://github.com/tree-sitter/tree-sitter-cpp/blob/f41e1a044c8a84ea9fa8577fdd2eab92ec96de02/LICENSE"
+
+[[notice]]
+for = "tree-sitter-swift 0.7.1"
+what = "The whole crate, which ships no licence file."
+licence = "MIT"
+text = "licences/tree-sitter-swift.txt"
+source = "https://github.com/alex-pinkus/tree-sitter-swift/blob/41824f66157ad02f70ba26cd12c8c0c86d9e23a8/LICENSE"
+
+[[notice]]
+for = "tree-sitter-json 0.24.8"
+what = "The whole crate, which ships no licence file."
+licence = "MIT"
+text = "licences/tree-sitter-json.txt"
+source = "https://github.com/tree-sitter/tree-sitter-json/blob/ee35a6ebefcef0c5c416c0d1ccec7370cfca5a24/LICENSE"
+
+[[notice]]
+for = "tree-sitter-toml-ng 0.7.0"
+what = "The whole crate, which ships no licence file."
+licence = "MIT"
+text = "licences/tree-sitter-toml-ng.txt"
+source = "https://github.com/tree-sitter-grammars/tree-sitter-toml/blob/64b56832c2cffe41758f28e05c756a3a98d16f41/LICENSE"
+
+[[notice]]
+for = "tree-sitter-typescript 0.23.2"
+what = "The whole crate, which ships no licence file."
+licence = "MIT"
+text = "licences/tree-sitter-typescript.txt"
+source = "https://github.com/tree-sitter/tree-sitter-typescript/blob/f975a621f4e7f532fe322e13c4f79495e0a7b2e7/LICENSE"
+
+[[notice]]
+for = "unicode-ident 1.0.27"
+what = "The Unicode tables in src/tables.rs."
+licence = "Unicode-3.0"
+file = "LICENSE-UNICODE"
+
+[[notice]]
+for = "cfg_aliases 0.2.2"
+what = "The cfg_aliases! macro, which uses code from tectonic_cfg_support. The crate says so in NOTICES.md."
+licence = "MIT"
+file = "NOTICES.md"
+
+[[notice]]
+for = "crossbeam-channel 0.5.17"
+what = "Only files that the build does not use: examples/matching.rs (from matching.go by Stefan Nilsson, under CC-BY-3.0), tests/golang.rs (from Go, BSD-3-Clause) and tests/mpsc.rs (from Rust, MIT OR Apache-2.0). LICENSE-THIRD-PARTY has all three texts."
+licence = "CC-BY-3.0"
+file = "LICENSE-THIRD-PARTY"
+
+[[notice]]
+for = "linux-raw-sys 0.12.1"
+what = "Some files that include code from the Rust standard library, under the same licences as the crate. COPYRIGHT says so."
+licence = "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+file = "COPYRIGHT"
+
+[[notice]]
+for = "rand 0.10.4"
+what = "Code from the Rust project, under the same licences as the crate. COPYRIGHT says so."
+licence = "MIT OR Apache-2.0"
+file = "COPYRIGHT"
+
+[[notice]]
+for = "rand_core 0.10.1"
+what = "Code from the Rust project, under the same licences as the crate. COPYRIGHT says so."
+licence = "MIT OR Apache-2.0"
+file = "COPYRIGHT"
+
+[[notice]]
+for = "rustix 1.1.6"
+what = "Some files that include code from the Rust standard library, under the same licences as the crate. COPYRIGHT says so."
+licence = "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+file = "COPYRIGHT"
+
+[[notice]]
+for = "tracing-core 0.1.36"
+what = "src/spin, which comes from the spin crate."
+licence = "MIT"
+file = "src/spin/LICENSE"
+
+[[notice]]
+for = "pulldown-cmark 0.13.6"
+what = "The copyright notices in src/parse.rs, src/linklabel.rs and src/tree.rs."
+licence = "MIT"
+text = "licences/pulldown-cmark.txt"
+source = "the top of those files in the crate"
+
+[[notice]]
+for = "pulldown-cmark 0.13.6"
+what = "The Unicode character properties used to generate src/puncttable.rs."
+licence = "Unicode-3.0"
+text = "licences/unicode-v3.txt"
+source = "LICENSE-UNICODE in unicode-normalization 0.1.26"
+
+[[notice]]
+for = "unicase 2.10.0"
+what = "The Unicode case folding data in src/unicode/map.rs."
+licence = "Unicode-3.0"
+text = "licences/unicode-v3.txt"
+source = "LICENSE-UNICODE in unicode-normalization 0.1.26"
+
+[[notice]]
+for = "unicode-normalization 0.1.26"
+what = "The tables in src/tables.rs, which come from the Unicode data files."
+licence = "Unicode-3.0"
+file = "LICENSE-UNICODE"
+
+[[notice]]
+for = "unicode-segmentation 1.13.3"
+what = "The tables in src/tables.rs, which come from the Unicode data files. The crate has no notice for them, so this is the one that unicode-normalization has for the same data."
+licence = "Unicode-3.0"
+text = "licences/unicode-v3.txt"
+source = "LICENSE-UNICODE in unicode-normalization 0.1.26"
+
+[[notice]]
+for = "unicode-width 0.2.3"
+what = "The tables in src/tables.rs, which come from the Unicode data files. The crate has no notice for them, so this is the one that unicode-normalization has for the same data."
+licence = "Unicode-3.0"
+text = "licences/unicode-v3.txt"
+source = "LICENSE-UNICODE in unicode-normalization 0.1.26"
+
+[[notice]]
+for = "ruff_unicode_names2 0.0.23"
+what = "The data in data/, from the Unicode character database."
+licence = "Unicode-DFS-2016"
+file = "data/LICENSE-UNICODE"
+
+[[notice]]
+for = "unicode-normalization 0.1.26"
+what = "The crate's own code, which COPYRIGHT says is under the same licences as the crate."
+licence = "MIT OR Apache-2.0"
+file = "COPYRIGHT"
+
+[[notice]]
+for = "unicode-segmentation 1.13.3"
+what = "The crate's own code, which COPYRIGHT says is under the same licences as the crate."
+licence = "MIT OR Apache-2.0"
+file = "COPYRIGHT"
+
+[[notice]]
+for = "unicode-width 0.2.3"
+what = "The crate's own code, which COPYRIGHT says is under the same licences as the crate."
+licence = "MIT OR Apache-2.0"
+file = "COPYRIGHT"
+
+[[notice]]
+for = "biome_aria 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_aria_metadata 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_css_factory 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_css_formatter 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_css_syntax 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_db 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_deserialize 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_deserialize_macros 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_diagnostics_categories 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_diagnostics_macros 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_fs 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_js_factory 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_json_factory 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_json_parser 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_json_syntax 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_languages 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_markup 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_parser 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_string_case 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_suppression 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_unicode_table 0.7.3"
+what = "The whole crate, which ships no licence file. This is the licence file in Biome's repository, at the commit the crate was built from."
+licence = "MIT"
+text = "licences/biome.txt"
+source = "https://github.com/biomejs/biome/blob/476c04576d67594794ca8bd3e2c098bc607c4dd8/LICENSE-MIT"
+
+[[notice]]
+for = "biome_unicode_table 0.7.3"
+what = "The byte lookup table in src/bytes.rs, which the crate says is taken from the ratel project's lexer."
+licence = "MIT"
+text = "licences/ratel.txt"
+source = "https://github.com/ratel-rust/ratel-core/blob/e55a1310ba69a3f5ce2a9a6eef643feced02ac08/LICENSE-MIT"
+
+[[notice]]
+for = "ruff_cache 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ruff_db 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ruff_diagnostics 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ruff_formatter 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ruff_macros 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ruff_memory_usage 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ruff_notebook 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ruff_python_ast 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ruff_python_formatter 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ruff_python_parser 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ruff_python_trivia 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ruff_source_file 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ruff_text_size 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "ty_static 0.0.23"
+what = "The whole crate, which ships no licence file. This is the licence file in Ruff's repository, at the commit the crate was built from. It also gives the licences of the projects that Ruff's code is derived from, among them Rome (the formatter) and RustPython (the parser)."
+licence = "MIT"
+text = "licences/ruff.txt"
+source = "https://github.com/astral-sh/ruff/blob/a7ba68b4919e56b6af949a42b2da38fe4eec67a9/LICENSE"
+
+[[notice]]
+for = "seahash 4.1.0"
+what = "The whole crate, which ships no licence file and has none in its repository at that version. This is the one that its authors added to the repository later, and it names no copyright holder."
+licence = "MIT"
+text = "licences/seahash.txt"
+source = "https://gitlab.redox-os.org/redox-os/seahash/-/blob/74c02182146d1edd7c91a9e6eddefc7390682a70/LICENSE"
+
+[[notice]]
+for = "dunce 1.0.5"
+what = "The whole crate."
+licence = "MIT-0"
+file = "LICENSE"
+
+[[notice]]
+for = "r-efi 6.0.0"
+what = "The whole crate. The MIT text is in AUTHORS, which also has the other two licences."
+licence = "MIT"
+file = "AUTHORS"
+
+[[notice]]
+for = "windows-link 0.101.0"
+what = "The whole crate."
+licence = "MIT"
+file = "license-mit"
+
+[[notice]]
+for = "windows-link 0.2.1"
+what = "The whole crate."
+licence = "MIT"
+file = "license-mit"
+
+[[notice]]
+for = "windows-sys 0.101.0"
+what = "The whole crate."
+licence = "MIT"
+file = "license-mit"
+
+[[notice]]
+for = "windows-sys 0.61.2"
+what = "The whole crate."
+licence = "MIT"
+file = "license-mit"
+
+[[notice]]
+for = "ra-ap-rustc_lexer 0.180.0"
+what = "The whole crate. The source repository supplies the licence text at the commit used for this release."
+licence = "MIT"
+text = "licences/rust.txt"
+source = "https://github.com/rust-lang/rust/blob/f01f1dda4a792e18fe1a2ae6a5f205cc2b9d3c97/LICENSE-MIT"
+
+[[notice]]
+for = "ra_ap_edition 0.0.369"
+what = "The whole crate. The source repository supplies the licence text at the commit used for this release."
+licence = "MIT"
+text = "licences/rust-analyzer.txt"
+source = "https://github.com/rust-lang/rust-analyzer/blob/54bb01f6367c1a97950a18ab93190e38db17ee3e/LICENSE-MIT"
+
+[[notice]]
+for = "ra_ap_parser 0.0.369"
+what = "The whole crate. The source repository supplies the licence text at the commit used for this release."
+licence = "MIT"
+text = "licences/rust-analyzer.txt"
+source = "https://github.com/rust-lang/rust-analyzer/blob/54bb01f6367c1a97950a18ab93190e38db17ee3e/LICENSE-MIT"
+
+[[notice]]
+for = "ra_ap_stdx 0.0.369"
+what = "The whole crate. The source repository supplies the licence text at the commit used for this release."
+licence = "MIT"
+text = "licences/rust-analyzer.txt"
+source = "https://github.com/rust-lang/rust-analyzer/blob/54bb01f6367c1a97950a18ab93190e38db17ee3e/LICENSE-MIT"
+
+[[notice]]
+for = "ra_ap_syntax 0.0.369"
+what = "The whole crate. The source repository supplies the licence text at the commit used for this release."
+licence = "MIT"
+text = "licences/rust-analyzer.txt"
+source = "https://github.com/rust-lang/rust-analyzer/blob/54bb01f6367c1a97950a18ab93190e38db17ee3e/LICENSE-MIT"
+
+[[notice]]
+for = "unicode-properties 0.1.5"
+what = "The crate's own code. COPYRIGHT names the two licences that cover it."
+licence = "MIT OR Apache-2.0"
+file = "COPYRIGHT"
+

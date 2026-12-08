@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Build the demo website into one folder, ready to serve from any path.
+
+  site OUT                    copy site/, build the WebAssembly modules into OUT/wasm,
+                              write the git diff patches and Šanû's layouts into
+                              OUT/examples, and copy LICENSE and THIRD-PARTY-NOTICES.txt
+  site --wasm-from DIR OUT    copy the modules that bin/wasm built before, such as
+                              target/wasm-pkg, in place of building it again
+
+The front page and the Examples page draw the layouts that bin/examples made with
+target/release/sanu, at every width the site uses, so they never load the module.
+Only Compare does, and it shows how far the download has come, from OUT/wasm/size.json.
+Build target/release/sanu first. Serve OUT with any static server; every link in it
+is relative. site/test/ has the browser test.
+"""
+
+import sys
+
+if sys.version_info < (3, 11):
+    sys.exit("site: needs Python 3.11 or newer, and this is %d.%d" % sys.version_info[:2])
+
+import argparse
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent.parent
+SITE = HOME / "site"
+# What site/ holds that is not part of the site.
+LEFT_OUT = ["test", "node_modules", ".gitignore"]
+MODULE = ["sanu_wasm.js", "sanu_wasm_bg.wasm", "LICENSE", "THIRD-PARTY-NOTICES.txt"]
+
+
+class Failure(Exception):
+    """Something the user must act on. The message is all they see."""
+
+
+def run(command):
+    print("+", " ".join(str(part) for part in command), flush=True)
+    if subprocess.run(command, cwd=HOME).returncode:
+        raise Failure(f"{Path(str(command[0])).name} failed")
+
+
+def build(out, wasm_from):
+    if out == SITE or SITE in out.parents:
+        raise Failure("OUT must be outside site/")
+    if out.exists():
+        shutil.rmtree(out)
+    shutil.copytree(SITE, out, ignore=shutil.ignore_patterns(*LEFT_OUT))
+    if wasm_from:
+        missing = [name for name in MODULE if not (wasm_from / name).exists()]
+        if missing:
+            raise Failure(f"{wasm_from} has no {', '.join(missing)}. Run bin/wasm first")
+        (out / "wasm").mkdir()
+        for name in MODULE:
+            shutil.copy(wasm_from / name, out / "wasm" / name)
+    else:
+        run([sys.executable, HOME / "bin" / "wasm", "--out", out / "wasm"])
+    # The size of the module, for Compare's progress bar, as a server may send it compressed.
+    size = (out / "wasm" / "sanu_wasm_bg.wasm").stat().st_size
+    (out / "wasm" / "size.json").write_text(json.dumps({"bytes": size}) + "\n")
+    run([sys.executable, HOME / "bin" / "examples", out / "examples"])
+    for name in ["LICENSE", "THIRD-PARTY-NOTICES.txt"]:
+        shutil.copy(HOME / name, out / name)
+    print(f"Built the site in {out}")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="site", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--wasm-from", type=Path, help="copy the module from here instead of building it")
+    parser.add_argument("out", type=Path, help="the folder to write, which it empties first")
+    args = parser.parse_args()
+    try:
+        build(args.out.resolve(), args.wasm_from and args.wasm_from.resolve())
+    except Failure as error:
+        sys.exit(f"site: {error}")
+
+
+if __name__ == "__main__":
+    main()

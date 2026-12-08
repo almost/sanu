@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+"""Make the git patches and Šanû's layouts for the demo site's examples, and check
+what each example claims.
+
+  examples [OUT]           write OUT/<slug>.patch (from git diff) for each example in
+                           site/examples/, its layouts (below), a copy of examples.json,
+                           and inputs.json, which records the versions of git and sanu
+                           and the sha256 of each before and after file and of each
+                           patch. OUT is target/site-examples/ unless you give it
+  examples --check [OUT]   run target/release/sanu --json at widths 40 and 80 on each
+                           pair and fail unless the result has exactly the properties
+                           its `claim` lists, the layouts in OUT for those widths are
+                           the same, every layout in OUT is what sanu gives now, and the
+                           patch in OUT came from the same files and has at least
+                           `git_lines_min` lines of + and -. It makes the patches and
+                           layouts first when OUT has none
+
+The front page and the Examples page do not load the WebAssembly module. They draw
+what target/release/sanu (through `sanu serve`) laid out at build time, at every width
+from 10 to 128 columns a side, the range the site uses. Most widths give the same
+rows as the width below them, so OUT/layouts/<slug>/<width>.json holds only the
+widths where the rows change, and OUT/layouts.json lists them for each example. A
+page takes the widest one that fits its panes, which has the same rows as the width
+it measured.
+
+The patch uses settings that do not depend on the machine: git diff --no-index
+--no-color --no-ext-diff --unified=3 --diff-algorithm=myers, with LC_ALL=C, no system
+or user config, and the names a/<file> and b/<file>.
+
+site/examples/examples.json lists the examples. Each has a `slug` (its folder), a
+`title` and `description` for readers, its `language`, the `before` and `after` files,
+the `file` name that the patch shows for both, a `claim`, `git_lines_min` and a
+`source`. `first` names the example the demo opens on, and `front` the one for the
+front page.
+
+Each example is a real commit from another project. Its `source` gives the
+`project`, `repository`, `commit`, `path`, `licence` (an SPDX name), `copyright`
+and what we `changed` (cut) to make it fit. Beside the files, SOURCE.md says the
+same for readers, and LICENSE.txt holds the project's licence. The site ships both,
+and bin/licences puts each example in THIRD-PARTY-NOTICES.txt.
+
+A claim is a list of these, and the check works each one out from the JSON:
+
+  has_changes          some cell is changed
+  has_move             some cell has `moved`
+  has_move_with_edit   some cell has `moved` and a token marked added or removed
+
+Every example must also be formatted on both sides (`as_written` is null) and have
+the language the manifest gives. Build sanu first with
+`cargo build --release --locked -p sanu-cli`.
+"""
+
+import sys
+
+if sys.version_info < (3, 11):
+    sys.exit("examples: needs Python 3.11 or newer, and this is %d.%d" % sys.version_info[:2])
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent.parent
+EXAMPLES = HOME / "site" / "examples"
+MANIFEST = EXAMPLES / "examples.json"
+SANU = HOME / "target" / "release" / "sanu"
+WIDTHS = (40, 80)
+# The code columns a side that site/js/render.js asks for, NARROWEST to WIDEST.
+LAYOUT_WIDTHS = range(10, 129)
+CLAIMS = ("has_changes", "has_move", "has_move_with_edit")
+SOURCE = ("project", "repository", "commit", "path", "licence", "copyright", "changed")
+
+
+class Failure(Exception):
+    pass
+
+
+def load_manifest():
+    examples = json.loads(MANIFEST.read_text())["examples"]
+    for example in examples:
+        unknown = set(example["claim"]) - set(CLAIMS)
+        if unknown:
+            raise Failure(f"{example['slug']}: unknown claim {', '.join(sorted(unknown))}")
+        missing = [key for key in SOURCE if not example.get("source", {}).get(key)]
+        if missing:
+            raise Failure(f"{example['slug']}: the source lacks {', '.join(missing)}")
+        for name in ("SOURCE.md", "LICENSE.txt"):
+            if not (EXAMPLES / example["slug"] / name).is_file():
+                raise Failure(f"{example['slug']}: {name} is missing. Say where the example comes from, "
+                              "and keep its project's licence beside it")
+    return examples
+
+
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def clean_env(home):
+    return {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": str(home),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "LC_ALL": "C",
+    }
+
+
+def run_on_pair(example, command, what):
+    """Run `command` (a function of the file name) in a folder that holds the pair as a/<file>
+    and b/<file>, so the header reads as a commit's would. Return what it printed."""
+    folder = EXAMPLES / example["slug"]
+    name = example["file"]
+    with tempfile.TemporaryDirectory() as temp:
+        temp = Path(temp)
+        home = temp / "home"
+        home.mkdir()
+        work = temp / "work"
+        (work / "a").mkdir(parents=True)
+        (work / "b").mkdir()
+        shutil.copyfile(folder / example["before"], work / "a" / name)
+        shutil.copyfile(folder / example["after"], work / "b" / name)
+        result = subprocess.run(command(name), cwd=work, env=clean_env(home), capture_output=True)
+    # git diff --no-index exits 1 when the files differ.
+    if result.returncode not in (0, 1):
+        raise Failure(f"{example['slug']}: {what} failed:\n{result.stderr.decode(errors='replace')}")
+    if not result.stdout:
+        raise Failure(f"{example['slug']}: the {what} patch is empty")
+    return result.stdout
+
+
+def git_patch(example):
+    """Return what git diff shows for the pair, with settings that do not depend on the machine."""
+    return run_on_pair(example, lambda name: [
+        "git", "-c", "core.quotepath=false", "diff", "--no-index", "--no-color", "--no-ext-diff",
+        "--unified=3", "--diff-algorithm=myers", "--no-prefix", f"a/{name}", f"b/{name}"], "git diff")
+
+
+def version(program):
+    """The first line that `program --version` prints, or None when it will not run."""
+    try:
+        result = subprocess.run([program, "--version"], capture_output=True, env={**os.environ, "LC_ALL": "C"})
+    except OSError:
+        return None
+    lines = result.stdout.decode(errors="replace").splitlines()
+    return lines[0].strip() if result.returncode == 0 and lines else None
+
+
+def layouts(example):
+    """Šanû's result for the pair at each width in LAYOUT_WIDTHS, as {width: result}, from
+    `sanu serve`, which gives what --json does with the file name in place of a path."""
+    folder = EXAMPLES / example["slug"]
+    request = {"id": example["slug"], "path": example["file"],
+               "old": (folder / example["before"]).read_text(), "new": (folder / example["after"]).read_text(),
+               "widths": list(LAYOUT_WIDTHS)}
+    run = subprocess.run([SANU, "serve"], input=json.dumps(request).encode() + b"\n", capture_output=True)
+    if run.returncode:
+        raise Failure(f"{example['slug']}: sanu serve failed:\n{run.stderr.decode(errors='replace')}")
+    answer = json.loads(run.stdout)
+    if "error" in answer:
+        raise Failure(f"{example['slug']}: sanu serve says {answer['error']}")
+    return {width: answer["widths"][str(width)] for width in LAYOUT_WIDTHS}
+
+
+def distinct(results):
+    """The results whose rows differ from those of the width below, as {width: text}."""
+    kept = {}
+    last = None
+    for width, result in results.items():
+        rows = {key: value for key, value in result.items() if key != "width"}
+        if rows != last:
+            kept[width] = json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n"
+        last = rows
+    return kept
+
+
+def write_layouts(example, out):
+    folder = out / "layouts" / example["slug"]
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    kept = distinct(layouts(example))
+    for width, text in kept.items():
+        (folder / f"{width}.json").write_text(text)
+    return list(kept)
+
+
+def changed_lines(patch):
+    return sum(1 for line in patch.decode().splitlines()
+               if line[:1] in "+-" and not line.startswith(("+++ ", "--- ")))
+
+
+def write(out):
+    examples = load_manifest()
+    out.mkdir(parents=True, exist_ok=True)
+    if not SANU.exists():
+        raise Failure(f"{SANU.relative_to(HOME)} is missing. Run: cargo build --release --locked -p sanu-cli")
+    inputs = {"programs": {"git": version("git"), "sanu": version(SANU)}, "examples": {}}
+    index = {"widths": [LAYOUT_WIDTHS[0], LAYOUT_WIDTHS[-1]], "examples": {}}
+    for example in examples:
+        slug = example["slug"]
+        folder = EXAMPLES / slug
+        patch = git_patch(example)
+        (out / f"{slug}.patch").write_bytes(patch)
+        inputs["examples"][slug] = {
+            "before": sha256(folder / example["before"]),
+            "after": sha256(folder / example["after"]),
+            "patch": hashlib.sha256(patch).hexdigest(),
+        }
+        index["examples"][slug] = write_layouts(example, out)
+        print(f"{slug}: {changed_lines(patch)} lines of + and - from git, "
+              f"{len(index['examples'][slug])} layouts from sanu")
+    shutil.copyfile(MANIFEST, out / "examples.json")
+    (out / "layouts.json").write_text(json.dumps(index) + "\n")
+    (out / "inputs.json").write_text(json.dumps(inputs, indent=2, sort_keys=True) + "\n")
+    print(f"Wrote {len(examples)} patches and their layouts to {out}, with {inputs['programs']['git']} "
+          f"and {inputs['programs']['sanu']}")
+
+
+def properties(result):
+    """Work out which claims hold for one line of `sanu --json`."""
+    cells = [row[side] for row in result["rows"] for side in ("old", "new") if row[side]]
+    changed = any(cell["changed"] for cell in cells)
+    moved = [cell for cell in cells if cell["moved"]]
+    found = set()
+    if changed:
+        found.add("has_changes")
+    if moved:
+        found.add("has_move")
+    if any(token["mark"] in ("added", "removed") for cell in moved for token in cell["tokens"]):
+        found.add("has_move_with_edit")
+    return found
+
+
+def same_rows(layout, result):
+    """Whether a layout and a --json result agree, but for the width and the paths."""
+    differ = ("width", "path", "old_path")
+    return ({k: v for k, v in layout.items() if k not in differ}
+            == {k: v for k, v in result.items() if k not in differ})
+
+
+def check(out):
+    if not SANU.exists():
+        raise Failure(f"{SANU.relative_to(HOME)} is missing. Run: cargo build --release --locked -p sanu-cli")
+    inputs_file = out / "inputs.json"
+    if not inputs_file.exists() or not (out / "layouts.json").exists():
+        # A fresh checkout has no patches or layouts yet, so make them first.
+        write(out)
+    inputs = json.loads(inputs_file.read_text())
+    problems = []
+    programs = inputs.get("programs") or {}
+    if not (programs.get("git") or "").startswith("git version"):
+        problems.append(f"{inputs_file} does not say which git made the patches. Run bin/examples again")
+    index_file = out / "layouts.json"
+    index = json.loads(index_file.read_text()) if index_file.exists() else {}
+    if index.get("widths") != [LAYOUT_WIDTHS[0], LAYOUT_WIDTHS[-1]]:
+        problems.append(f"{index_file} is missing or not for widths {LAYOUT_WIDTHS[0]} to {LAYOUT_WIDTHS[-1]}. "
+                        "Run bin/examples again")
+    examples = load_manifest()
+    for example in examples:
+        slug = example["slug"]
+        folder = EXAMPLES / slug
+        before, after = folder / example["before"], folder / example["after"]
+        recorded = (inputs.get("examples") or {}).get(slug) or {}
+        if (recorded.get("before"), recorded.get("after")) != (sha256(before), sha256(after)):
+            problems.append(f"{slug}: the patches in {out} were not made from these files. Run bin/examples again")
+        patch_file = out / f"{slug}.patch"
+        if not patch_file.exists() or not patch_file.read_bytes():
+            problems.append(f"{slug}: {patch_file} is missing or empty")
+        else:
+            patch = patch_file.read_bytes()
+            if recorded.get("patch") != hashlib.sha256(patch).hexdigest():
+                problems.append(f"{slug}: {patch_file} is not the patch that bin/examples wrote. Run it again")
+            lines = changed_lines(patch)
+            if lines < example["git_lines_min"]:
+                problems.append(f"{slug}: claim git_lines_min {example['git_lines_min']} fails, "
+                                f"the patch has {lines} lines of + and -")
+        claimed = set(example["claim"])
+        # The layouts the site draws must be what sanu gives now, at every width.
+        fresh = distinct(layouts(example))
+        kept = (index.get("examples") or {}).get(slug)
+        if kept != list(fresh) or any(not (out / "layouts" / slug / f"{width}.json").is_file()
+                                      or (out / "layouts" / slug / f"{width}.json").read_text() != text
+                                      for width, text in fresh.items()):
+            problems.append(f"{slug}: the layouts in {out} are not what sanu gives now. Run bin/examples again")
+        for width in WIDTHS:
+            run = subprocess.run([SANU, "--json", "--width", str(width), before, after], capture_output=True)
+            if run.returncode not in (0, 1):
+                problems.append(f"{slug} at width {width}: sanu failed:\n{run.stderr.decode(errors='replace')}")
+                continue
+            result = json.loads(run.stdout)
+            if result["as_written"] is not None:
+                problems.append(f"{slug} at width {width}: shown as written, not formatted: {result['as_written']}")
+            if result["language"] != example["language"]:
+                problems.append(f"{slug} at width {width}: language is {result['language']}, "
+                                f"the manifest says {example['language']}")
+            # The layout the site draws at this width has the same rows as --json.
+            shown = max((w for w in fresh if w <= width), default=None)
+            if shown is not None and not same_rows(json.loads(fresh[shown]), result):
+                problems.append(f"{slug} at width {width}: the layout for width {shown} differs from sanu --json")
+            found = properties(result)
+            for claim in sorted(claimed - found):
+                problems.append(f"{slug} at width {width}: claim {claim} fails")
+            for claim in sorted(found - claimed):
+                problems.append(f"{slug} at width {width}: {claim} holds, but the claim does not list it")
+    if problems:
+        raise Failure("\n  ".join(["these examples do not do what they claim:", *problems]))
+    print(f"All {len(examples)} examples do what they claim, at widths {' and '.join(map(str, WIDTHS))}, "
+          f"and their layouts are up to date")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="examples", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--check", action="store_true", help="check the claims and the patches")
+    parser.add_argument("out", nargs="?", type=Path, default=HOME / "target" / "site-examples",
+                        help="where the patches go (target/site-examples/)")
+    args = parser.parse_args()
+    try:
+        check(args.out.resolve()) if args.check else write(args.out.resolve())
+    except Failure as error:
+        sys.exit(f"examples: {error}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,4 @@
+language: Rust
+status: changed
+old 13:61-76 normal "fourth_argument"
+new 13:61-74 normal "last_argument"

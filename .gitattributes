@@ -1,0 +1,3 @@
+# Git must store and check out these files byte for byte.
+vendor/** -text -ident -filter !working-tree-encoding
+*.patch -text

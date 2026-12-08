@@ -1,0 +1,12 @@
+language: C
+status: changed
+old 3:19-45 normal "do { int swap_tmp = (a); \"
+old 4:0-46 normal "        (a) = (b); (b) = swap_tmp; } while (0)"
+old 7:74-75 normal "2"
+new 3:19-40 normal "do { int tmp = (a); \"
+new 4:0-41 normal "        (a) = (b); (b) = tmp; } while (0)"
+new 7:74-75 normal "3"
+new 8:49-50 keyword "*"
+new 8:51-52 normal "2"
+new 11:50-51 keyword "*"
+new 11:52-53 normal "2"

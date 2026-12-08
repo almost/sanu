@@ -1,0 +1,6 @@
+language: TypeScript TSX
+status: changed
+old 0:93-96 normal "100"
+new 0:42-43 delimiter "("
+new 4:10-13 normal "250"
+new 7:0-1 delimiter ")"

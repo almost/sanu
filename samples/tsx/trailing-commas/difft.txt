@@ -1,0 +1,8 @@
+language: TypeScript TSX
+status: changed
+new 0:24-25 type "K"
+new 0:26-33 keyword "extends"
+new 0:34-40 type "string"
+new 0:40-41 normal ","
+new 1:9-10 delimiter "("
+new 7:2-3 delimiter ")"

@@ -1,0 +1,25 @@
+[package]
+name = "sanu-json"
+description = "Turns two texts into the JSON that `sanu --json` writes, with no files, git or terminal."
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+sanu = { path = "../sanu" }
+serde_json = "=1.0.154"
+
+# The languages beyond the default ten, as in the `sanu` crate.
+[features]
+all-languages = ["sanu/all-languages"]
+lang-c = ["sanu/lang-c"]
+lang-cpp = ["sanu/lang-cpp"]
+lang-csharp = ["sanu/lang-csharp"]
+lang-go = ["sanu/lang-go"]
+lang-java = ["sanu/lang-java"]
+lang-kotlin = ["sanu/lang-kotlin"]
+lang-markdown = ["sanu/lang-markdown"]
+lang-php = ["sanu/lang-php"]
+lang-ruby = ["sanu/lang-ruby"]
+lang-swift = ["sanu/lang-swift"]

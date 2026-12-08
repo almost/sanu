@@ -1,0 +1,7 @@
+{
+  "retries": 2,
+  "log": true,
+  "timeout_ms": 1500,
+  "hosts": ["alpha", "beta"],
+  "owner": {"name": "Ada", "team": "tea"}
+}

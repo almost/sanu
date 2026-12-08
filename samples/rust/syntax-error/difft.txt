@@ -1,0 +1,5 @@
+language: Rust
+status: changed
+old 0:14-15 delimiter "("
+old 0:25-26 delimiter ")"
+new 0:14-15 normal "("

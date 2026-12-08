@@ -1,0 +1,7 @@
+{
+  "attempts": 2,
+  "log": true,
+  "timeout_ms": 2500,
+  "hosts": ["alpha", "gamma", "beta"],
+  "owner": {"name": "Ada", "team": "coffee"}
+}

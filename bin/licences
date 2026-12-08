@@ -1,0 +1,405 @@
+#!/usr/bin/env python3
+"""Check the licences of everything we bring in, and write the notices file.
+
+  licences check       fail on a dependency with a licence we do not allow, one that
+                       imports/manifest.toml does not describe, a licence text we lack,
+                       or a notices file that is out of date; and say what a release needs
+  licences notices     write THIRD-PARTY-NOTICES.txt
+
+The notices file also lists the examples on the demo site, which come from other
+projects. site/examples/examples.json gives the source of each, and LICENSE.txt
+beside it the project's licence.
+
+deny.toml lists the licences and the sources we allow. The first run installs
+cargo-deny and cargo-about in .work/tools, which takes a few minutes.
+"""
+
+import sys
+
+if sys.version_info < (3, 11):
+    sys.exit("licences: needs Python 3.11 or newer, and this is %d.%d" % sys.version_info[:2])
+
+import argparse
+import functools
+import json
+import os
+import re
+import subprocess
+import tempfile
+import textwrap
+import tomllib
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(HOME / "lib"))
+
+from manifest import Manifest
+from release import allowed, choices, release
+from upstream import Failure
+
+# Each with the options `cargo install` needs.
+TOOLS = {"cargo-deny": ("0.22.3", []), "cargo-about": ("0.9.3", ["--features", "cli"])}
+CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
+NOTICES = "THIRD-PARTY-NOTICES.txt"
+EXAMPLES = Path("site") / "examples"
+# Cargo workspaces of their own, with their own Cargo.lock. Each is checked as the main one is.
+EXTRA_WORKSPACES = []
+# Files that a crate may hold for the sake of code inside it.
+INNER_LICENCE = re.compile(r"licen[cs]e|copying", re.IGNORECASE)
+INNER_NOTICE = re.compile(r"notice|copyright|third.?party", re.IGNORECASE)
+SOURCE_CODE = re.compile(r"\.(rs|c|h|js|json|toml|py|sh|ya?ml)$", re.IGNORECASE)
+
+INTRO = """THIRD-PARTY NOTICES
+
+This program contains the work of other people, listed here with their licences.
+First come the projects whose source we copied, then the packages (crates) that
+Cargo fetches. The list has those for every system the program builds on, and
+for the languages that a build can add with Cargo features. It also has those
+that only take part in the build, as some of them write code that ends up in the
+program, and those that only our tests use, which it marks. Last come the files
+that the demo website shows as examples, which are not in the program.
+
+Written by bin/licences. Do not edit.
+"""
+
+
+def run(command, root, action):
+    result = subprocess.run([str(part) for part in command], cwd=root, capture_output=True, text=True,
+                            env={**os.environ, "CARGO_TERM_COLOR": "never", "NO_COLOR": "1"})
+    if result.returncode:
+        raise Failure(f"{action}:\n{(result.stderr + result.stdout).strip()}")
+    return result.stdout
+
+
+def tool(name):
+    """Return the path of a pinned tool, and install it if we lack that version."""
+    version, options = TOOLS[name]
+    folder = HOME / ".work" / "tools"
+    path = folder / "bin" / name
+    if path.exists():
+        found = subprocess.run([path, "--version"], capture_output=True, text=True).stdout.split()
+        if found[-1:] == [version]:
+            return path
+    print(f"Installing {name} {version} in {folder}. This takes a few minutes.", file=sys.stderr, flush=True)
+    run(["cargo", "install", "--locked", "--version", version, *options, "--root", folder, name], HOME,
+        f"Cannot install {name} {version}")
+    return path
+
+
+def label(package):
+    return f"{package['name']} {package['version']}"
+
+
+def pin(dependency):
+    """Return the exact version or commit that a Cargo.toml asks for, or None."""
+    source = dependency["source"] or ""
+    if source.startswith("git+"):
+        found = re.search(r"[?&]rev=([0-9a-f]{40})$", source)
+    else:
+        found = re.fullmatch(r"=(\d+\.\d+\.\d+\S*)", dependency["req"])
+    return found and found[1]
+
+
+class Licences:
+    def __init__(self, root):
+        self.root = root.resolve()
+        self.manifest = Manifest(self.root)
+        self.allow = tomllib.loads((HOME / "deny.toml").read_text())["licenses"]["allow"]
+        self.workspaces = [self.root, *(self.root / path for path in EXTRA_WORKSPACES if (self.root / path).is_dir())]
+        self.packages, self.members, self.shipped = {}, set(), set()
+        for workspace in self.workspaces:
+            # This also fetches any crate we lack, so the tools can work offline.
+            metadata = json.loads(run(["cargo", "metadata", "--locked", "--all-features", "--format-version", "1"],
+                                      workspace, "cargo metadata failed"))
+            self.packages.update({package["id"]: package for package in metadata["packages"]})
+            members = set(metadata["workspace_members"])
+            self.members |= members
+            self.shipped |= self.find_shipped({node["id"]: node for node in metadata["resolve"]["nodes"]}, members)
+        manifest = self.root / EXAMPLES / "examples.json"
+        self.examples = json.loads(manifest.read_text())["examples"] if manifest.exists() else []
+
+    def find_shipped(self, nodes, members):
+        """Return the packages that we need for more than our tests."""
+        found, todo = set(), list(members)
+        while todo:
+            package = todo.pop()
+            if package not in found:
+                found.add(package)
+                todo += [dep["pkg"] for dep in nodes[package]["deps"]
+                         if any(kind["kind"] != "dev" for kind in dep["dep_kinds"])]
+        return found
+
+    # Checks. Each returns a list of problems.
+
+    def check_deny(self):
+        problems = []
+        for workspace in self.workspaces:
+            try:
+                run([tool("cargo-deny"), "--workspace", "--locked", "--offline", "--config", HOME / "deny.toml", "check",
+                     "licenses", "sources"], workspace, "cargo-deny failed")
+            except Failure as error:
+                problems.append(f"{error}\nFor a licence that is missing, unknown or not in deny.toml, ask the maintainer, "
+                                "or do without the dependency. For a source, see [sources] in deny.toml.")
+        return problems
+
+    def check_local(self):
+        """Our own crates are in crates/, and other people's in vendor/. cargo-deny checks the licence of all of them."""
+        problems = []
+        vendored = {entry["name"] for entry in self.manifest.vendored}
+        for package in self.packages.values():
+            if package["source"]:
+                continue
+            path = Path(package["manifest_path"]).parent
+            place = path.relative_to(self.root).parts if path.is_relative_to(self.root) else ()
+            if place[:1] == ("crates",):
+                continue
+            if len(place) < 2 or place[0] != "vendor" or place[1] not in vendored:
+                problems.append(f"{package['name']} is at {path}. Put our own crates in crates/, and other people's in "
+                                "vendor/ with a [[vendored]] entry in the manifest.")
+        return problems
+
+    def check_manifest(self):
+        """Compare the [[crate]] entries with what our Cargo.toml files ask for."""
+        problems = []
+        entries = {(e["name"], e.get("version") or e["commit"]): e for e in self.manifest.crates}
+        used = set()
+        for member in sorted(self.members):
+            for dependency in self.packages[member]["dependencies"]:
+                if dependency.get("path"):
+                    continue
+                where = f"{self.packages[member]['name']} needs {dependency['name']}"
+                wanted = pin(dependency)
+                if not wanted:
+                    problems.append(f"{where} {dependency['req']}, which is not exact. Write `=` and the full version, "
+                                    "or for git a `rev` with the full commit.")
+                    continue
+                entry = entries.get((dependency["name"], wanted))
+                if not entry:
+                    problems.append(f"{where} {wanted}, which the manifest lacks. Add or correct its [[crate]] entry.")
+                    continue
+                used.add((dependency["name"], wanted))
+                problems += self.check_entry(entry, dependency, wanted)
+        return problems + [f"The manifest has a [[crate]] entry for {name} {version}, which no Cargo.toml asks for. "
+                           "Remove or correct it." for name, version in sorted(entries.keys() - used)]
+
+    def check_entry(self, entry, dependency, wanted):
+        where = f"The manifest entry for {entry['name']} {wanted}"
+        if "repo" in entry and not dependency["source"].startswith(f"git+{entry['repo']}?"):
+            return [f"{where} has another repo than Cargo.toml: {dependency['source']}"]
+        if "repo" not in entry and dependency["source"] != CRATES_IO:
+            return [f"{where} says it comes from crates.io, but Cargo.toml takes it from {dependency['source']}"]
+        for package in self.packages.values():
+            version = package["version"] if "version" in entry else (package["source"] or "").split("#")[-1]
+            if (package["name"], version) == (entry["name"], wanted):
+                if package["license"] == entry["licence"]:
+                    return []
+                return [f"{where} says {entry['licence']}, but Cargo says {package['license'] or 'nothing'}. "
+                        "Find out which is right, then correct the manifest."]
+        return [f"Cargo.lock has no {entry['name']} {wanted}. Run `cargo update -p {entry['name']}`."]
+
+    def check_texts(self):
+        """Look at the licences and texts that the manifest gives, and for ones it leaves out."""
+        problems = []
+        vendored = {entry["name"] for entry in self.manifest.vendored}
+        crates = {label(p): Path(p["manifest_path"]).parent for p in self.packages.values() if p["source"]}
+        named = [(f"[[vendored]] {e['name']}", item["licence"])
+                 for e in self.manifest.vendored for item in [e, *e["licence_files"]]]
+        for notice in self.manifest.notices:
+            where = f"[[notice]] for {notice['for']}"
+            named.append((where, notice["licence"]))
+            if notice["for"] not in vendored | crates.keys():
+                problems.append(f"The manifest has a notice for {notice['for']}, which we do not use. If the crate has "
+                                "changed version, read its new sources, then correct or remove the notice.")
+            elif not self.notice_path(notice).is_file():
+                problems.append(f"The manifest's notice for {notice['for']} names {self.notice_path(notice)}, which "
+                                "does not exist.")
+        for example in self.examples:
+            where = f"The example {example['slug']} in {EXAMPLES}"
+            source = example.get("source") or {}
+            if not source.get("licence"):
+                problems.append(f"{where} has no source licence. Say where it comes from in examples.json.")
+                continue
+            named.append((where, source["licence"]))
+            if not (self.root / EXAMPLES / example["slug"] / "LICENSE.txt").is_file():
+                problems.append(f"{where} has no LICENSE.txt. Copy its project's licence there.")
+        for where, licence in named:
+            if not allowed(licence, self.allow):
+                problems.append(f"{where} in the manifest: deny.toml does not allow {licence}. Ask the maintainer.")
+        for name, folder in sorted(crates.items()):
+            listed = {notice.get("file") for notice in self.manifest.notices if notice["for"] == name}
+            for path in sorted(folder.rglob("*")):
+                inner = INNER_NOTICE.search(path.name) or path.parent != folder and INNER_LICENCE.search(path.name)
+                relative = path.relative_to(folder).as_posix()
+                if inner and path.is_file() and not SOURCE_CODE.search(path.name) and relative not in listed:
+                    problems.append(f"{name} holds {relative}, which may be for code under another licence. Read it, "
+                                    "then add a [[notice]] to the manifest.")
+        return problems
+
+    def check_notices(self):
+        path = self.root / NOTICES
+        if not path.exists() or path.read_bytes() != self.notices().encode():
+            return [f"{NOTICES} is out of date. Run `bin/licences notices` and commit the result."]
+        return []
+
+    # The notices file
+
+    def notice_path(self, notice):
+        if "text" in notice:
+            return self.root / notice["text"]
+        for package in self.packages.values():
+            if package["source"] and label(package) == notice["for"]:
+                return Path(package["manifest_path"]).parent / notice["file"]
+        return self.root / "vendor" / notice["for"] / notice["file"]
+
+    @functools.cached_property
+    def about(self):
+        """Return {package id: {licence: [texts]}} for the crates that Cargo fetches, from cargo-about."""
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder) / "about.toml"
+            config.write_text(f"accepted = {json.dumps(self.allow)}\n")
+            texts = {}
+            for workspace in self.workspaces:
+                found = json.loads(run([tool("cargo-about"), "generate", "--format", "json", "--workspace",
+                                        "--all-features", "--locked", "--offline", "--fail", "--config", config],
+                                       workspace, "cargo-about failed"))
+                here = {item["package"]["id"]: {} for item in found["crates"] if item["package"]["source"]}
+                for licence in found["licenses"]:
+                    for user in licence["used_by"]:
+                        if user["crate"]["id"] in here:
+                            # Without a path, the text is a general one and not the crate's own.
+                            own = [licence["text"]] if licence["source_path"] else []
+                            here[user["crate"]["id"]].setdefault(licence["id"], []).extend(own)
+                for package_id, found_texts in here.items():
+                    # A crate in two workspaces has the same texts in both.
+                    texts.setdefault(package_id, found_texts)
+        return texts
+
+    def notices(self):
+        sections = [INTRO]
+        for entry in sorted(self.manifest.vendored, key=lambda e: e["name"]):
+            version = f"{entry['version']}, " if "version" in entry else ""
+            lines = [f"{entry['name']} ({version}commit {entry['commit']})", f"From: {entry['repo']}",
+                     f"Licence: {entry['licence']}", "We took part of this project and changed it."]
+            texts = [(f"{item['path']} ({item['licence']})", (self.root / "vendor" / entry["name"] / item["path"]))
+                     for item in entry["licence_files"]]
+            sections.append(self.section(lines, [(title, path.read_text()) for title, path in texts], entry["name"]))
+        lacking = []
+        for package_id in sorted(self.about, key=lambda i: (self.packages[i]["name"], self.packages[i]["version"], i)):
+            package = self.packages[package_id]
+            name = label(package)
+            own = {notice["licence"] for notice in self.manifest.notices if notice["for"] == name}
+            lacking += [f"{name} ({licence})" for licence, texts in self.about[package_id].items()
+                        if not texts and licence not in own]
+            if not self.about[package_id]:
+                lacking.append(name)
+            sections.append(self.section(self.describe(package),
+                                         [(f"Licence text ({licence})", text)
+                                          for licence, texts in sorted(self.about[package_id].items())
+                                          for text in sorted(texts)], name))
+        for example in sorted(self.examples, key=lambda e: e["slug"]):
+            source = example["source"]
+            lines = [f"{source['project']}: {source['path']}, shown as the example {example['slug']} on the demo website",
+                     f"From: {source['repository']}, commit {source['commit']}",
+                     f"Licence: {source['licence']}", source["copyright"],
+                     *textwrap.wrap("We show the file before and after that commit. What we cut: " + source["changed"], 80)]
+            text = (self.root / EXAMPLES / example["slug"] / "LICENSE.txt").read_text()
+            sections.append(self.section(lines, [("Licence text", text)], f"example {example['slug']}"))
+        if lacking:
+            raise Failure(f"No licence text of their own for: {', '.join(lacking)}. Take the text from the project's "
+                          "repository at that version, with its copyright lines, and add a [[notice]] to the "
+                          "manifest. If the project has none, ask the maintainer.")
+        return "\n".join(sections)
+
+    def describe(self, package):
+        source = package["source"]
+        lines = [label(package), f"From: https://crates.io/crates/{package['name']}/{package['version']}"
+                 if source == CRATES_IO else f"From: {source.removeprefix('git+')}"]
+        if package["repository"] and source == CRATES_IO:
+            lines.append(f"Repository: {package['repository']}")
+        chosen = " AND ".join(sorted(self.about[package["id"]]))
+        declared = self.licence(package)
+        lines.append(f"Licence: {declared}" + (f" (we use it under {chosen})" if len(choices(declared)) > 1 else ""))
+        if package["id"] not in self.shipped:
+            lines.append("Only our tests use this. It is not in the program.")
+        return lines
+
+    def licence(self, package):
+        """Return what the crate says, or what cargo-about saw in its files if it only names a file."""
+        return package["license"] or " AND ".join(sorted(self.about[package["id"]]))
+
+    def section(self, lines, texts, name):
+        for notice in self.manifest.notices:
+            if notice["for"] != name:
+                continue
+            title = [f"Part: {notice['what']}", f"Licence: {notice['licence']}"]
+            if "in_doubt" in notice:
+                title.append(f"The original is under {notice['in_doubt']}.")
+            if "source" in notice:
+                title.append(f"Text from: {notice['source']}")
+            texts.append(("\n".join(title), self.notice_path(notice).read_text()))
+        parts = ["=" * 80, *lines]
+        for title, text in texts:
+            parts += ["", "-" * 80, title, "", "\n".join(line.rstrip() for line in text.strip("\n").splitlines())]
+        return "\n".join(parts) + "\n"
+
+    # What it all means for a release
+
+    def report(self):
+        """Print what a release needs. Return a list of problems."""
+        parts = [(e["name"], e["licence"]) for e in self.manifest.vendored]
+        parts += [(f"{e['name']}, {item['path']}", item["licence"])
+                  for e in self.manifest.vendored for item in e["licence_files"]]
+        parts += [(label(self.packages[i]), self.licence(self.packages[i]))
+                  for i in sorted(self.about) if i in self.shipped]
+        tests_only = {label(p) for i, p in self.packages.items() if i not in self.shipped}
+        notices = [n for n in self.manifest.notices if n["for"] not in tests_only]
+        certain = [(f"part of {n['for']}", n["licence"]) for n in notices]
+        good, lines = release(parts + certain)
+        print("\nWhat the licences mean for a release (a summary, not legal advice):")
+        print("\n".join(f"  {line}" for line in lines))
+        doubts = [n for n in notices if "in_doubt" in n]
+        if doubts:
+            print("\nIn doubt:")
+            for n in doubts:
+                print(f"  {n['for']} says {n['licence']}, but part of it may be {n['in_doubt']}. {n['what']}")
+            print("  If those parts are under the licences in doubt:")
+            for line in release(parts + [(f"part of {n['for']}", n.get("in_doubt", n["licence"])) for n in notices])[1]:
+                print(f"    {line}")
+        return [] if good else lines
+
+    # Commands
+
+    def check(self):
+        problems = self.check_deny() + self.check_local() + self.check_manifest() + self.check_texts()
+        if not problems:
+            problems = self.check_notices()
+        if not problems:
+            print(f"The licences, the manifest and the notices file are in order. Crates: {len(self.about)}. "
+                  f"Vendored projects: {len(self.manifest.vendored)}.")
+            problems = self.report()
+        if problems:
+            raise Failure("The check found problems:\n\n" + "\n\n".join(problems))
+
+    def write_notices(self):
+        (self.root / NOTICES).write_bytes(self.notices().encode())
+        print(f"Wrote {self.root / NOTICES}")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="licences", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--root", type=Path, default=HOME, help="the folder that holds Cargo.toml and imports/")
+    parser.add_argument("command", choices=["check", "notices"])
+    args = parser.parse_args()
+    try:
+        licences = Licences(args.root)
+        if args.command == "check":
+            licences.check()
+        else:
+            licences.write_notices()
+    except Failure as error:
+        sys.exit(f"licences: {error}")
+
+
+if __name__ == "__main__":
+    main()

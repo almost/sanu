@@ -1,0 +1,60 @@
+# Real Rust files from public repositories, as they are at each commit. Nothing is
+# copied here: the harness reads each file with `git show COMMIT:PATH` from a clone of
+# the repository. Every commit is a full SHA, so the list does not move as the
+# repositories grow.
+#
+# A `kind = "file"` source is a whole file at the commit, formatted alone. `repo` is
+# the repository's URL. Its clone is in $SANU_TRIAL_REPOS, under the URL without its
+# scheme and with `/` as `__`. The README says how to fetch them.
+
+# ripgrep 16.0.0.
+[[source]]
+repo = "https://github.com/BurntSushi/ripgrep"
+kind = "file"
+commit = "669cb4c755db20b26c3af3d923c042ae224c7496"
+paths = [
+  "crates/cli/src/decompress.rs",
+  "crates/cli/src/lib.rs",
+  "crates/core/flags/complete/bash.rs",
+  "crates/core/flags/complete/powershell.rs",
+  "crates/core/flags/doc/help.rs",
+  "crates/core/flags/hiargs.rs",
+  "crates/core/haystack.rs",
+  "crates/core/search.rs",
+  "crates/globset/src/lib.rs",
+  "crates/grep/src/lib.rs",
+  "crates/ignore/src/dir.rs",
+  "crates/ignore/src/overrides.rs",
+  "crates/matcher/src/interpolate.rs",
+  "crates/pcre2/src/matcher.rs",
+  "crates/printer/src/hyperlink/mod.rs",
+  "crates/printer/src/macros.rs",
+  "crates/printer/src/summary.rs",
+  "crates/regex/src/config.rs",
+  "crates/regex/src/matcher.rs",
+  "crates/searcher/src/lib.rs",
+]
+
+# difftastic 0.72.0 (the commit imports/manifest.toml pins).
+[[source]]
+repo = "https://github.com/Wilfred/difftastic"
+kind = "file"
+commit = "6201bc988aba1f5fc49cd0799461fba2aed5e0cf"
+paths = [
+  "src/conflicts.rs",
+  "src/diff/changes.rs",
+  "src/diff/lcs_diff.rs",
+  "src/diff/shortest_path.rs",
+  "src/diff/stack.rs",
+  "src/display/context.rs",
+  "src/display/inline.rs",
+  "src/display/mod.rs",
+  "src/display/style.rs",
+  "src/files.rs",
+  "src/hash.rs",
+  "src/lines.rs",
+  "src/options.rs",
+  "src/parse/mod.rs",
+  "src/parse/tree_sitter_parser.rs",
+  "src/version.rs",
+]

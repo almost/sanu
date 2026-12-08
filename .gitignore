@@ -1,0 +1,4 @@
+.work/
+target/
+__pycache__/
+!/vendor/rustfmt-tests/**/target/

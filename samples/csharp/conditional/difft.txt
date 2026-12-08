@@ -1,0 +1,6 @@
+language: C#
+status: changed
+old 9:36-43 normal "message"
+new 6:10-12 keyword "&&"
+new 6:13-18 normal "TRACE"
+new 9:36-40 normal "text"

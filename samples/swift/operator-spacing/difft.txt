@@ -1,0 +1,4 @@
+language: Swift
+status: changed
+new 4:27-28 keyword "*"
+new 4:29-30 normal "2"

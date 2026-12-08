@@ -1,0 +1,8 @@
+language: C#
+status: changed
+old 3:0-17 normal "        Dear {0},"
+old 4:0-21 normal "          "thank you""
+old 5:0-8 normal "        "
+new 3:0-17 normal "        Dear {0},"
+new 4:0-23 normal "          "many thanks""
+new 5:0-8 normal "        "

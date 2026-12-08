@@ -1,0 +1,118 @@
+{
+  "first": "wrapped-in-if",
+  "front": "front",
+  "examples": [
+    {
+      "slug": "wrapped-in-if",
+      "file": "__init__.py",
+      "title": "Werkzeug · A new guard",
+      "description": "Werkzeug added a guard, if not t.TYPE_CHECKING:, around the module's __getattr__() to hide it from type checkers. That puts every line of the function one level deeper. Šanû shows the one new line, and the arrow marks by the line numbers show how far the guard reaches: the function header and every line down to raise AttributeError(name) moved in by one level. git shows the whole function taken out and put back.",
+      "language": "python",
+      "before": "before.py",
+      "after": "after.py",
+      "claim": [
+        "has_changes"
+      ],
+      "git_lines_min": 60,
+      "source": {
+        "project": "Werkzeug",
+        "repository": "https://github.com/pallets/werkzeug",
+        "commit": "6a604e005d95af8129ee314863be8ad6b240dead",
+        "path": "src/werkzeug/datastructures/__init__.py",
+        "licence": "BSD-3-Clause",
+        "copyright": "Copyright 2007 Pallets",
+        "changed": "Nothing. Both files are whole, as the project wrote them."
+      }
+    },
+    {
+      "slug": "moved-and-edited",
+      "file": "core.py",
+      "title": "Click: code moved further down, and changed on the way",
+      "description": "To give count options a default of 0, Click moved the lines that set up counting below the code for flags, split if count and type is None in two, and took out the blank lines between the flag checks. Šanû shows the lines as moved and marks what changed in them, and leaves the blank lines alone, as the formatter chooses those. git shows the old lines and the new ones far apart, mixed with blank lines taken out and put in.",
+      "language": "python",
+      "before": "before.py",
+      "after": "after.py",
+      "claim": [
+        "has_move",
+        "has_move_with_edit",
+        "has_changes"
+      ],
+      "git_lines_min": 18,
+      "source": {
+        "project": "Click",
+        "repository": "https://github.com/pallets/click",
+        "commit": "848b664ede2e854cfd89d0b46506df32c8a40e27",
+        "path": "click/core.py",
+        "licence": "BSD-3-Clause",
+        "copyright": "Copyright (c) 2014 by Armin Ronacher.",
+        "changed": "We kept only the class Option, which the commit changed, and the imports around it, and left out the other classes in the file."
+      }
+    },
+    {
+      "slug": "rewrap-token",
+      "file": "compiler.py",
+      "title": "Django: one name changed, and the formatter joined the lines",
+      "description": "quote_name_unless_alias() became quote_name(), and the shorter call fit on one line, so Black joined four lines into one. Šanû marks the one name, where git replaces the whole statement.",
+      "language": "python",
+      "before": "before.py",
+      "after": "after.py",
+      "claim": [
+        "has_changes"
+      ],
+      "git_lines_min": 5,
+      "source": {
+        "project": "Django",
+        "repository": "https://github.com/django/django",
+        "commit": "f05fac88c4699c6d04a8f1ac3328cf6c7bd39228",
+        "path": "django/db/backends/mysql/compiler.py",
+        "licence": "BSD-3-Clause",
+        "copyright": "Copyright (c) Django Software Foundation and individual contributors",
+        "changed": "We left out the class SQLUpdateCompiler at the end of the file, which the commit did not change."
+      }
+    },
+    {
+      "slug": "tsx-component",
+      "file": "CheckboxItem.tsx",
+      "title": "Excalidraw: a React button gets type=\"button\"",
+      "description": "Adding type=\"button\" made the line too long, so Prettier put each prop of the button on a line of its own. Šanû shows only the new prop, where git replaces one line with six.",
+      "language": "tsx",
+      "before": "before.tsx",
+      "after": "after.tsx",
+      "claim": [
+        "has_changes"
+      ],
+      "git_lines_min": 7,
+      "source": {
+        "project": "Excalidraw",
+        "repository": "https://github.com/excalidraw/excalidraw",
+        "commit": "ff0b4394b128958916420c78f44e908a9fd49fab",
+        "path": "packages/excalidraw/components/CheckboxItem.tsx",
+        "licence": "MIT",
+        "copyright": "Copyright (c) 2020 Excalidraw",
+        "changed": "Nothing. Both files are whole, as the project wrote them."
+      }
+    },
+    {
+      "slug": "front",
+      "file": "publishCI.ts",
+      "title": "Vite: a package name changed, and the call was split over lines",
+      "description": "Vite's release script began to publish rolldown-vite in place of vite. The longer name took the call past the line limit, so the formatter put each property on a line of its own. Šanû marks only the rolldown- that was added, where git shows the whole call taken out and put back.",
+      "language": "typescript",
+      "before": "before.ts",
+      "after": "after.ts",
+      "claim": [
+        "has_changes"
+      ],
+      "git_lines_min": 6,
+      "source": {
+        "project": "Vite",
+        "repository": "https://github.com/vitejs/vite",
+        "commit": "af0d4d541a53a8b1eafd9ac0d9a5ef1cdf4c093c",
+        "path": "scripts/publishCI.ts",
+        "licence": "MIT",
+        "copyright": "Copyright (c) 2019-present, VoidZero Inc. and Vite contributors",
+        "changed": "Nothing. Both files are whole, as the project wrote them."
+      }
+    }
+  ]
+}

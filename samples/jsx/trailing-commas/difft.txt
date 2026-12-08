@@ -1,0 +1,5 @@
+language: JavaScript JSX
+status: changed
+old 1:63-65 normal "80"
+new 6:33-35 normal "90"
+new 6:35-36 normal ","

@@ -1,0 +1,14 @@
+language: JSON
+status: changed
+old 0:11-12 string """
+old 0:12-16 string "fill"
+old 0:16-17 string """
+old 0:27-33 string ""pour""
+new 2:4-5 string """
+new 2:5-9 string "fill"
+new 2:10-13 string "the"
+new 2:14-20 string "kettle"
+new 2:20-21 string """
+new 4:4-33 string ""pour slowly over the leaves""
+new 4:33-34 normal ","
+new 5:4-10 string ""wait""

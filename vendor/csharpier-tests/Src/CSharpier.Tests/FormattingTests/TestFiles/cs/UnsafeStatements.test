@@ -1,0 +1,15 @@
+class ClassName
+{
+    void MethodName()
+    {
+        unsafe
+        {
+            int* p = null;
+        }
+
+        unsafe
+        {
+            // should keep newline above this one
+        }
+    }
+}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare your files: Šanû</title>
+<meta name="description" content="Šanû compares two versions of a source file by its syntax. A change of layout shows as no change, and code that moved shows as moved.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/site.js"></script>
+<script type="module" src="js/compare.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">Šanû</a>
+    <nav aria-label="Site">
+      <a href="examples.html">Examples</a>
+      <a href="compare.html" aria-current="page">Compare your files</a>
+      <a class="end" data-github="" href="#">Source</a>
+      <a href="THIRD-PARTY-NOTICES.txt">Notices</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <h1>Compare your files</h1>
+  <p class="privacy">Your files stay on this device. Šanû runs in this page as WebAssembly and sends nothing to a server.</p>
+
+  <form id="compare-form" novalidate>
+    <div class="inputs">
+      <div class="input" data-side="old">
+        <div class="input-head">
+          <h2 id="old-title">Before</h2>
+          <span class="button small choose">Choose file<input type="file" id="old-file" aria-label="Choose the before file"></span>
+          <span class="file-name" id="old-name"></span>
+        </div>
+        <textarea id="old-text" aria-labelledby="old-title" spellcheck="false" autocomplete="off" placeholder="Paste the old version here, or choose a file"></textarea>
+      </div>
+      <div class="input" data-side="new">
+        <div class="input-head">
+          <h2 id="new-title">After</h2>
+          <span class="button small choose">Choose file<input type="file" id="new-file" aria-label="Choose the after file"></span>
+          <span class="file-name" id="new-name"></span>
+        </div>
+        <textarea id="new-text" aria-labelledby="new-title" spellcheck="false" autocomplete="off" placeholder="Paste the new version here, or choose a file"></textarea>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="language">
+        <label for="language">Language</label>
+        <select id="language"><option value="">Plain text</option></select>
+        <span class="hint" id="language-hint"></span>
+        <button type="button" class="linkish" id="language-reset" hidden>Detect automatically</button>
+      </div>
+      <button type="submit" class="button primary" id="compare">Compare</button>
+    </div>
+    <div class="loader" id="loader" hidden>
+      <progress id="loader-bar" max="1" aria-labelledby="loader-text"></progress>
+      <span id="loader-text">Loading Šanû…</span>
+    </div>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="error" id="error" role="alert" hidden></p>
+  </form>
+
+  <div id="result" hidden></div>
+</main>
+<footer>
+  <div class="wrap">
+    <span>Šanû is free software under the <a href="LICENSE">MIT licence</a>.</span>
+    <a href="THIRD-PARTY-NOTICES.txt">Third-party notices</a>
+    <a data-github="" href="#">Source on GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

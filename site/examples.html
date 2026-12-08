@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examples: Šanû</title>
+<meta name="description" content="Šanû compares two versions of a source file by its syntax. A change of layout shows as no change, and code that moved shows as moved.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/site.js"></script>
+<script type="module" src="js/examples.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">Šanû</a>
+    <nav aria-label="Site">
+      <a href="examples.html" aria-current="page">Examples</a>
+      <a href="compare.html">Compare your files</a>
+      <a class="end" data-github="" href="#">Source</a>
+      <a href="THIRD-PARTY-NOTICES.txt">Notices</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <h1>Examples</h1>
+  <p class="lead">Each example is a real commit from a well-known open source project: the file before the commit and after it. Šanû compared them ahead of time at every width from 10 to 128 columns, so it can fit the pane or use the width you pick, and beside it is what <code>git diff</code> shows for the same pair.</p>
+  <div class="picker">
+    <label for="example-picker">Example</label>
+    <select id="example-picker" disabled><option>Loading…</option></select>
+  </div>
+  <div class="example-head">
+    <h2 id="example-title"></h2>
+    <p id="example-description"></p>
+    <p class="example-source" id="example-source"></p>
+  </div>
+  <div id="example"></div>
+</main>
+<footer>
+  <div class="wrap">
+    <span>Šanû is free software under the <a href="LICENSE">MIT licence</a>.</span>
+    <a href="THIRD-PARTY-NOTICES.txt">Third-party notices</a>
+    <a data-github="" href="#">Source on GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

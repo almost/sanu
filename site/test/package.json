@@ -1,0 +1,13 @@
+{
+  "name": "sanu-site-test",
+  "private": true,
+  "description": "Browser test of the demo site that bin/site builds",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "shots": "SHOTS=1 playwright test shots.spec.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

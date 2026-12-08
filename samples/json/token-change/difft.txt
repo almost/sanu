@@ -1,0 +1,10 @@
+language: JSON
+status: changed
+old 1:2-11 string ""retries""
+old 3:16-20 normal "1500"
+old 5:35-40 string ""tea""
+new 1:2-12 string ""attempts""
+new 3:16-20 normal "2500"
+new 4:21-28 string ""gamma""
+new 4:28-29 normal ","
+new 5:35-43 string ""coffee""

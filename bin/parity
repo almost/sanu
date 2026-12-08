@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Check that our library finds the same changes as the difft program.
+
+  parity           compare the two on our samples and on upstream's, and fail if
+                   the answers saved beside our samples are out of date
+  parity --save    write those answers first
+
+It also lists the crates we share with difft that have another version in
+upstream's Cargo.lock.
+
+It builds difft once for each commit that the manifest names, which takes a few
+minutes, and keeps it in .work/difft/. samples/README.md describes the answers.
+"""
+
+import sys
+
+if sys.version_info < (3, 11):
+    sys.exit("parity: needs Python 3.11 or newer, and this is %d.%d" % sys.version_info[:2])
+
+import argparse
+import difflib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import tomllib
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(HOME / "lib"))
+
+from manifest import Manifest
+from upstream import Failure, fetch, git_environment, write_files
+
+WORK = HOME / ".work"
+# Languages with no difftastic grammar. Their samples have no difft.txt, parity
+# skips their files in upstream's samples, and
+# crates/sanu/tests/html_samples.rs checks them.
+NO_GRAMMAR = {"html"}
+# Upstream's samples that parity leaves out, each with a printed note, as they
+# test what Šanû does not do by design:
+# - A file that is not UTF-8 (or UTF-16 with a byte order mark, which `decode`
+#   reads). `sanu` shows such a file as "not UTF-8 text" and never compares it,
+#   so the library is never asked. Upstream has MainWindowViewModel.cs in Latin-1.
+# - A `.h` file that difft reads as Objective-C by its contents. Šanû reads `.h`
+#   as C or C++ only and keeps no Objective-C parser. Upstream has
+#   objc_header_1.h and objc_header_2.h.
+OUT_OF_SCOPE_HEADER = "language: Objective-C\n"
+DIFFERENCES_SHOWN = 12
+
+
+def sanu_suffixes():
+    """Return the suffixes `sanu languages --json` lists, apart from languages with no grammar."""
+    cargo(HOME, "build", "--locked", "-p", "sanu-cli", "--bin", "sanu", "--features", "all-languages", "--target-dir", str(HOME / "target"))
+    result = subprocess.run([HOME / "target" / "debug" / "sanu", "languages", "--json"], capture_output=True)
+    if result.returncode:
+        raise Failure(f"sanu languages --json failed:\n{result.stderr.decode(errors='replace')}")
+    languages = json.loads(result.stdout)
+    return {ext for language in languages if language["name"] not in NO_GRAMMAR for ext in language["extensions"]}
+
+
+def cargo(folder, *args):
+    # Upstream pins an older toolchain than ours.
+    toolchain = tomllib.loads((HOME / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
+    if subprocess.run(["cargo", *args], cwd=folder, env={**os.environ, "RUSTUP_TOOLCHAIN": toolchain}).returncode:
+        raise Failure(f"cargo {args[0]} failed in {folder}")
+
+
+def build_difft():
+    """Return the folder that holds upstream's source and the program built from it."""
+    entry = Manifest(HOME).entry("difftastic")
+    folder = WORK / "difft" / entry["commit"]
+    if folder.exists():
+        return folder
+    source = fetch(HOME, entry, entry["commit"])
+    with tempfile.TemporaryDirectory(dir=WORK, prefix="tmp-") as scratch:
+        made, target = Path(scratch) / "made", Path(scratch) / "target"
+        write_files(source, source.tree(entry["commit"]), made / "source")
+        print(f"Building difft from {entry['commit']}.", flush=True)
+        cargo(made / "source", "build", "--release", "--locked", "--bin", "difft", "--target-dir", str(target))
+        shutil.copy2(target / "release" / "difft", made / "difft")
+        folder.parent.mkdir(exist_ok=True)
+        made.rename(folder)
+    return folder
+
+
+def build_library():
+    cargo(HOME, "build", "--locked", "-p", "sanu", "--example", "answer", "--features", "all-languages", "--target-dir", str(HOME / "target"))
+    return HOME / "target" / "debug" / "examples" / "answer"
+
+
+def our_pairs(root, suffixes):
+    pairs = []
+    for sample in sorted({path.parent for path in root.rglob("[!.]*") if path.is_file()} - {root}):
+        if sample.parent.name in NO_GRAMMAR:
+            continue
+        if sample.parent.parent != root:
+            raise Failure(f"{sample} should be samples/<language>/<name>, or samples.rs will miss it")
+        old, new = sorted(sample.glob("old.*")), sorted(sample.glob("new.*"))
+        if len(old) != 1 or len(new) != 1 or old[0].suffix != new[0].suffix or new[0].suffix not in suffixes:
+            raise Failure(f"{sample} needs one old file and one new one, in a language we can parse")
+        pairs.append((old[0], new[0]))
+    return pairs
+
+
+def upstream_pairs(root, suffixes):
+    """Pair a_1.py with a_2.py and dir_1/a.py with dir_2/a.py, and any other file with nothing."""
+    files = sorted(path for path in root.rglob("*") if path.suffix in suffixes)
+    partner = {path: root / re.sub(r"_1(?=[./])", "_2", str(path.relative_to(root))) for path in files}
+    pairs = [(old, new) for old, new in partner.items() if new != old and new in partner]
+    paired = {path for pair in pairs for path in pair}
+    pairs += [(Path(os.devnull), path) for path in files if path not in paired]
+    readable = []
+    for old, new in pairs:
+        try:
+            for path in (old, new):
+                decode(path)
+        except UnicodeDecodeError:
+            print(f"Skipped {path.relative_to(root)}: not UTF-8, so sanu does not compare it.")
+            continue
+        readable.append((old, new))
+    return readable
+
+
+def decode(path):
+    """Read a file as difft does, which keeps the byte order mark as a character."""
+    content = path.read_bytes()
+    encoding = {b"\xff\xfe": "utf-16-le", b"\xfe\xff": "utf-16-be"}.get(content[:2], "utf-8")
+    return content.decode(encoding)
+
+
+def difft_answer(difft, root, old, new):
+    env = {key: value for key, value in git_environment().items() if not key.startswith("DFT_")}
+    # By default difft drops carriage returns as it reads a file. The library
+    # gets its text from the caller and drops nothing, so compare without that.
+    result = subprocess.run([difft, "--display", "json", "--strip-cr", "off", old, new], cwd=root,
+                            env={**env, "DFT_UNSTABLE": "yes"}, capture_output=True)
+    if result.returncode:
+        raise Failure(f"difft failed on {new}:\n{result.stderr.decode(errors='replace')}")
+    found = json.loads(result.stdout)
+
+    lines = [f"language: {found['language']}"]
+    if decode(old).removesuffix("\n") == decode(new).removesuffix("\n"):
+        # The library does not look at the language of equal texts.
+        lines = []
+    lines.append(f"status: {found['status']}")
+    for side, key in (("old", "lhs"), ("new", "rhs")):
+        # The JSON can give one line twice, each time with all its tokens.
+        changes = {}
+        for item in (item[key] for chunk in found.get("chunks", []) for item in chunk if key in item):
+            number = item["line_number"]
+            if changes.setdefault(number, item["changes"]) != item["changes"]:
+                raise Failure(f"difft gives two answers for line {number} of {new}")
+        lines += [f"{side} {number}:{token['start']}-{token['end']} {token['highlight']} \"{token['content']}\""
+                  for number in sorted(changes) for token in changes[number]]
+    return "".join(line + "\n" for line in lines)
+
+
+def library_answer(library, old, new):
+    with tempfile.TemporaryDirectory() as scratch:
+        paths = [Path(scratch) / "old", Path(scratch) / "new"]
+        for path, source in zip(paths, (old, new)):
+            path.write_bytes(decode(source).encode())
+        result = subprocess.run([library, new, *paths], capture_output=True)
+    if result.returncode:
+        raise Failure(f"The library failed on {new}:\n{result.stderr.decode(errors='replace')}")
+    return result.stdout.decode()
+
+
+def compare(whose, root, pairs, difft, library):
+    """Return {new file: difft's answer} and how many pairs differ."""
+    answers, different = {}, 0
+    for old, new in pairs:
+        theirs = difft_answer(difft, root, old, new)
+        if new.suffix == ".h" and theirs.startswith(OUT_OF_SCOPE_HEADER):
+            print(f"Skipped {new.relative_to(root)}: difft reads it as Objective-C, and Šanû reads .h as C or C++.")
+            continue
+        answers[new] = theirs
+        ours = library_answer(library, old, new)
+        if ours != theirs:
+            different += 1
+            print(f"\n{old}\n{new}")
+            diff = list(difflib.unified_diff(theirs.split("\n"), ours.split("\n"), "difft", "library", n=0, lineterm=""))
+            print("\n".join("  " + line for line in diff[:DIFFERENCES_SHOWN]))
+            if len(diff) > DIFFERENCES_SHOWN:
+                print(f"  and {len(diff) - DIFFERENCES_SHOWN} more lines")
+    tokens = sum(len(re.findall(r"^(?:old|new) ", answer, re.MULTILINE)) for answer in answers.values())
+    print(f"{whose} samples: compared {len(pairs)} pairs, with {tokens} changed tokens. {different} differ.")
+    if not tokens:
+        raise Failure(f"There was nothing to compare in {root}")
+    return answers, different
+
+
+def check_saved(answers, save):
+    stale = []
+    for new, answer in answers.items():
+        path = new.parent / "difft.txt"
+        if path.exists() and path.read_bytes() == answer.encode():
+            continue
+        if save:
+            path.write_bytes(answer.encode())
+            print(f"Saved {path.relative_to(HOME)}.")
+        else:
+            stale.append(str(path.relative_to(HOME)))
+    return stale
+
+
+def other_versions(upstream_lock):
+    """Find the crates we share with upstream whose versions in our Cargo.lock upstream does not use."""
+    def versions(path):
+        found = {}
+        for package in tomllib.loads(path.read_text())["package"]:
+            found.setdefault(package["name"], set()).add(package["version"])
+        return found
+
+    theirs = versions(upstream_lock)
+    return [f"{name}: ours {', '.join(sorted(ours - theirs[name]))}, upstream's {', '.join(sorted(theirs[name]))}"
+            for name, ours in sorted(versions(HOME / "Cargo.lock").items()) if ours - theirs.get(name, ours)]
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="parity", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--save", action="store_true", help="write difft's answers beside our samples")
+    args = parser.parse_args()
+    try:
+        folder, library = build_difft(), build_library()
+        suffixes = sanu_suffixes()
+        ours, theirs = HOME / "samples", folder / "source" / "sample_files"
+        answers, different = compare("Our", ours, our_pairs(ours, suffixes), folder / "difft", library)
+        stale = check_saved(answers, args.save)
+        different += compare("Upstream's", theirs, upstream_pairs(theirs, suffixes), folder / "difft", library)[1]
+        other = other_versions(folder / "source" / "Cargo.lock")
+        if other:
+            # Not a failure, as another project we bring in may need another version.
+            print("Crates with another version than in upstream's Cargo.lock:\n  " + "\n  ".join(other))
+            print("To move one that no Cargo.toml of ours names, run: cargo update -p NAME --precise VERSION")
+        if stale:
+            print("Out of date:\n  " + "\n  ".join(stale) + "\nTo write them again, run: bin/parity --save")
+            print("Then read `git diff samples`. Upstream's changelog should explain each change.")
+        if different or stale:
+            raise Failure("The library and difft disagree" if different else "Some saved answers are out of date")
+    except Failure as error:
+        sys.exit(f"parity: {error}")
+
+
+if __name__ == "__main__":
+    main()
